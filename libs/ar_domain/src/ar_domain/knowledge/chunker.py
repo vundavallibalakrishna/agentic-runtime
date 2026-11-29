@@ -91,7 +91,7 @@ def _joined(chunks: list[ChunkDraft], target: int) -> list[ChunkDraft]:
             head = _with_heading(last, shared)
             text = f"{head}\n\n{_with_heading(chunk, last.heading_path)}"
             tokens = token_count(text)
-            if tokens <= target:
+            if tokens <= target and not _stands_alone(chunk):
                 joined[-1] = ChunkDraft(
                     ordinal=last.ordinal,
                     text=text,
@@ -101,17 +101,35 @@ def _joined(chunks: list[ChunkDraft], target: int) -> list[ChunkDraft]:
                     token_count=tokens,
                 )
                 continue
+        # A question's passage starts with the question: whoever reads the passage sees
+        # its text, not its heading, and an answer read without its question says little.
+        text = _with_heading(chunk, []) if _stands_alone(chunk) else chunk.text
         joined.append(
             ChunkDraft(
                 ordinal=len(joined),
-                text=chunk.text,
+                text=text,
                 heading_path=list(chunk.heading_path),
                 page_from=chunk.page_from,
                 page_to=chunk.page_to,
-                token_count=chunk.token_count,
+                token_count=token_count(text) if text != chunk.text else chunk.token_count,
             )
         )
     return joined
+
+
+# A question section shorter than this is joined like any other short section.
+_QUESTION_MIN_TOKENS = 16
+
+
+def _stands_alone(chunk: ChunkDraft) -> bool:
+    """A section headed by a question keeps a passage of its own.
+
+    A page of questions and answers (a FAQ, a document written as visitors' questions) was
+    joined three or four answers to a passage, so each answer was a quarter of what the
+    search matched. One question and its answer is the unit a question finds.
+    """
+    heading = chunk.heading_path[-1].strip() if chunk.heading_path else ""
+    return heading.endswith("?") and chunk.token_count >= _QUESTION_MIN_TOKENS
 
 
 def _with_heading(chunk: ChunkDraft, before: list[str]) -> str:

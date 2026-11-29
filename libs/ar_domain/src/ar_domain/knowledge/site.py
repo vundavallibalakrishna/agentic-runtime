@@ -325,10 +325,9 @@ class _Walk:
             mime = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
             mime = mime or mimetypes.guess_type(urlparse(url).path)[0] or "text/html"
             if "html" in mime:
-                found = _TITLE.search(response.text)
-                named = _SPACE.sub(" ", html.unescape(found.group(1))).strip() if found else ""
+                named = page_title(response.text)
                 if named:
-                    item["title"] = named[:300]
+                    item["title"] = named
             measured = {
                 "status": response.status_code,
                 "etag": response.headers.get("etag", ""),
@@ -354,6 +353,18 @@ _NAMES = {
     "maxPages": "max_pages",
     "maxDepth": "max_depth",
 }
+
+
+def page_title(text: str) -> str:
+    """The page's own <title>, or "" when it has none."""
+    found = _TITLE.search(text)
+    return _SPACE.sub(" ", html.unescape(found.group(1))).strip()[:300] if found else ""
+
+
+def looks_like_html(text: str) -> bool:
+    """Whether fetched text is an HTML page rather than plain text, JSON or Markdown."""
+    head = text[:2048].lstrip().lower()
+    return head.startswith(("<!doctype html", "<html")) or "<body" in text[:20000].lower()
 
 
 def _plain(config: dict[str, object]) -> dict[str, object]:

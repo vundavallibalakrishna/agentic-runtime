@@ -91,3 +91,30 @@ def test_hidden_parts_are_left_out() -> None:
 
     assert "Draft wording" not in text
     assert "Decorative" not in text
+
+
+_DIV_ARTICLE = """<!doctype html><html><head><title>Third parties</title></head><body>
+<main><article>
+  <h1>How to manage third-party risk</h1>
+  <div class="entry-content">
+    <div>Today's organisations rarely exist in a vacuum and depend on many third parties.
+    As your company is responsible for the actions of your partners, plan for them.</div>
+    <div> </div>
+    <div>Follow the <a href="/occ">OCC guidelines</a> for assessing and managing
+    third-party risk: oversight, due diligence and ongoing monitoring.</div>
+    <div>Read more</div>
+    <div><a href="/next">Next article about something else entirely</a></div>
+  </div>
+</article></main></body></html>"""
+
+
+def test_an_article_written_in_divs_keeps_its_body() -> None:
+    # The body sat in <div>s with no <p>. It was dropped, and the page was indexed as its
+    # footer. Text a block element holds directly is a paragraph.
+    text = _text(_DIV_ARTICLE)
+
+    assert "responsible for the actions of your partners" in text
+    assert "OCC guidelines" in text  # a sentence with a link in it is content
+    assert "Read more" not in text  # a short label is not
+    assert "Next article" not in text  # a block that is only a link is a menu entry
+    assert "Third parties" not in text  # the <head> is never content
