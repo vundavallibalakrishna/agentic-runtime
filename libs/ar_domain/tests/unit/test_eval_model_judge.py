@@ -207,15 +207,30 @@ def test_an_eval_run_judges_each_case_with_the_model(stand_in: StandIn) -> None:
     judged = scores["llm_judge_0"]
     assert judged["verdict"] == "judged"
     assert judged["detail"] == "1 of 1 facts stated, 0 forbidden claims made"
+    # Each result says how it was graded, as the summary counts it.
+    assert first["grade"] == "pass"
 
 
 def test_an_answer_without_the_fact_fails_the_run(stand_in: StandIn) -> None:
     store = demo_store(allow_loopback=True)
     stand_in.script("judge-fail", _scripts("Support hours depend on your plan."))
     stand_in.connect(store, demo_id("tenant"), script_set="judge-fail")
-    summary = _run(store)["summary"]
+    ran = _run(store)
+    summary = ran["summary"]
     assert isinstance(summary, dict)
     assert summary["pass_rate"] == 0
+    results = ran["results"]
+    assert isinstance(results, list)
+    assert {row["grade"] for row in results} == {"fail"}
+
+
+def test_a_partial_answer_is_graded_weak_not_fail() -> None:
+    from ar_domain.evals.scoring import case_grade
+
+    partial = {"llm_judge_0": {"grade": "weak", "passed": False}}
+    assert case_grade(False, partial) == "weak"
+    assert case_grade(False, {"llm_judge_0": {"grade": "fail", "passed": False}}) == "fail"
+    assert case_grade(True, partial) == "pass"
 
 
 def test_a_case_that_cannot_run_is_a_failed_case_and_the_run_still_finishes(

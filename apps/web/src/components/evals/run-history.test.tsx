@@ -286,6 +286,32 @@ describe("saved evaluation runs", () => {
     await dialog.findByText("Greeting · Needs work");
     expect(dialog.queryByRole("alert")).toBeNull();
   });
+  it("shows a partial answer as not fully complete, never as a failure", async () => {
+    server.use(
+      http.get("*/api/v1/eval-runs/run-1/results", () =>
+        HttpResponse.json({
+          items: [
+            { ...result, case: { id: "c1", name: "Complete one" }, passed: true, grade: "pass" },
+            { ...result, case: { id: "c2", name: "Partial one" }, passed: false, grade: "weak" },
+            { ...result, case: { id: "c3", name: "Wrong one" }, passed: false, grade: "fail" },
+          ],
+        }),
+      ),
+    );
+    show();
+    const dialog = await open();
+    await dialog.findByText("Partial one · Not fully complete");
+    expect(dialog.getByText("Complete one · Passed")).toBeTruthy();
+    expect(dialog.getByText("Wrong one · Needs work")).toBeTruthy();
+    expect(dialog.getByTestId("grade-summary").textContent).toBe(
+      "1 passed · 1 not fully complete · 1 need work",
+    );
+    fireEvent.change(dialog.getByRole("combobox", { name: messages.evals.outcome }), {
+      target: { value: "weak" },
+    });
+    expect(dialog.getByText("Partial one · Not fully complete")).toBeTruthy();
+    expect(dialog.queryByText("Wrong one · Needs work")).toBeNull();
+  });
   it("keeps run status visible when the first results read fails", async () => {
     server.use(
       http.get("*/api/v1/eval-runs/run-1/results", () =>
@@ -332,7 +358,7 @@ describe("saved evaluation runs", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Next" }));
     expect(dialog.getByText("Case 25 · Passed")).toBeTruthy();
     fireEvent.change(dialog.getByRole("combobox", { name: messages.evals.outcome }), {
-      target: { value: "failed" },
+      target: { value: "fail" },
     });
     fireEvent.change(dialog.getByRole("searchbox"), { target: { value: "99999" } });
     expect(dialog.getByText("Case 99999 · Needs work")).toBeTruthy();
