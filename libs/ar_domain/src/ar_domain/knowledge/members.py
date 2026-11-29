@@ -395,8 +395,8 @@ def _from_library(
 def _from_url(store: Any, body: dict[str, object]) -> tuple[str, str, str, list[dict[str, str]]]:
     url = str(body.get("url") or "").strip()
     text = _fetch(store, url, headers=None)
-    title = str(body.get("title") or _title_from(text, url))
-    return title, f"url:{hashlib.sha256(url.encode()).hexdigest()[:16]}", url, _plain(text, title)
+    title, passages = _read_fetched(text, str(body.get("title") or ""), url)
+    return title, f"url:{hashlib.sha256(url.encode()).hexdigest()[:16]}", url, passages
 
 
 def _from_connection(
@@ -415,8 +415,9 @@ def _from_connection(
     text = _fetch(store, url, headers=headers)
     if secret and secret in text:
         text = text.replace(secret, "[redacted]")
-    title = str(body.get("title") or row.get("name") or "Connection")
-    return title, f"connection:{connection_id}", url, _plain(text, title)
+    named = str(body.get("title") or row.get("name") or "Connection")
+    title, passages = _read_fetched(text, named, url)
+    return title, f"connection:{connection_id}", url, passages
 
 
 def _from_text(body: dict[str, object]) -> tuple[str, str, str, list[dict[str, str]]]:
@@ -450,6 +451,32 @@ def _fetch(store: Any, url: str, headers: dict[str, str] | None) -> str:
     if len(text) > _max_fetch():
         text = text[: _max_fetch()]
     return text
+
+
+def _read_fetched(text: str, title: str, url: str) -> tuple[str, list[dict[str, str]]]:
+    """The title and passages of what an address returned.
+
+    An HTML page is read by the same reader a crawled site uses, which keeps what the page
+    says and leaves out its scripts, styles, menus and footer links. Stripping the tags
+    kept the page's code and icons as text, and an added page was indexed as noise.
+    """
+    from ar_domain.knowledge.site import looks_like_html, page_title  # noqa: PLC0415
+
+    if not looks_like_html(text):
+        named = title or _title_from(text, url)
+        return named, _plain(text, named)
+    from ar_domain.documents.extract import ExtractError, extract_bytes  # noqa: PLC0415
+
+    named = title or page_title(text) or url[:120]
+    try:
+        extracted = extract_bytes(text.encode(), filename="page.html", media_type="text/html")
+    except ExtractError:
+        return named, []
+    rows = [
+        {"text": p.text, "anchor": p.anchor, "heading": p.heading, "page": p.page}
+        for p in extracted.passages
+    ]
+    return named, _passage_rows(rows, title=named)
 
 
 def _plain(text: str, title: str) -> list[dict[str, str]]:

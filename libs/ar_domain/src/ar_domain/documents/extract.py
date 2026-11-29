@@ -724,6 +724,7 @@ def _pptx_table(table: ET.Element) -> list[list[str]]:
 # only what it says, so a search finds the page for its subject, not for its menu.
 _HTML_NEVER = frozenset(
     {
+        "head",
         "script",
         "style",
         "noscript",
@@ -745,6 +746,15 @@ _HTML_ROLES = frozenset(
     {"navigation", "banner", "contentinfo", "complementary", "search", "dialog"}
 )
 _HTML_CONTENT = frozenset({"main", "article"})
+# Elements that hold text directly as often as in paragraphs. Many pages write an
+# article's body as text inside <div>s with no <p> at all; that text was dropped and the
+# page was indexed as its footer. Text held directly by one of these is a paragraph.
+_HTML_BLOCKS = frozenset(
+    {"body", "div", "section", "article", "main", "blockquote", "figure", "figcaption", "dd",
+     "dt", "footer", "center", "table"}
+)  # fmt: skip
+# Loose text shorter than this many words is a label ("Read more", "Menu"), not content.
+_HTML_LOOSE_WORDS = 4
 _HTML_VOID = frozenset(
     {
         "area",
@@ -763,6 +773,7 @@ _HTML_VOID = frozenset(
         "wbr",
     }
 )
+_HTML_CAPTURE = frozenset({"h1", "h2", "h3", "p", "li", "td", "th"})
 # A list item that is mostly link text, or a link with only a date or a count beside it,
 # is a menu entry or a "recent posts" line. A short paragraph that is only a link is a
 # button ("Share", "Read more"). Both are left out.
@@ -795,6 +806,18 @@ def _html(data: bytes) -> Extracted:
             # Open links that lead somewhere else. A mailto: or tel: link is the contact
             # detail itself, so its text counts as content.
             self.links: list[bool] = []
+            # Text held directly by a block element, outside any paragraph or heading.
+            self.loose: list[str] = []
+            self.loose_linked: list[str] = []
+
+        def _flush_loose(self) -> None:
+            text = re.sub(r"\s+", " ", "".join(self.loose)).strip()
+            linked = len(re.sub(r"\s+", " ", "".join(self.loose_linked)).strip())
+            self.loose = []
+            self.loose_linked = []
+            if len(text.split()) < _HTML_LOOSE_WORDS or linked >= _HTML_LINK_SHARE * len(text):
+                return
+            self.parts.append(("p", text, bool(self.content or self.footer)))
 
         def _leaves_out(self, tag: str, attrs: list[tuple[str, str | None]]) -> bool:
             found = {name: (value or "") for name, value in attrs}
@@ -811,6 +834,8 @@ def _html(data: bytes) -> Extracted:
         def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
             if tag in _HTML_VOID:
                 return
+            if not self.capture and (tag in _HTML_BLOCKS or tag in _HTML_CAPTURE):
+                self._flush_loose()
             out = self._leaves_out(tag, attrs)
             self.open.append((tag, out))
             self.left_out += out
@@ -821,7 +846,7 @@ def _html(data: bytes) -> Extracted:
                 self.links.append(not href.lower().startswith(("mailto:", "tel:")))
             if self.left_out:
                 return
-            if tag in {"h1", "h2", "h3", "p", "li", "td", "th"}:
+            if tag in _HTML_CAPTURE:
                 self.capture = tag
                 self.buffer = []
                 self.linked = []
@@ -833,6 +858,8 @@ def _html(data: bytes) -> Extracted:
         def handle_endtag(self, tag: str) -> None:
             if tag in _HTML_VOID or not any(name == tag for name, _ in self.open):
                 return
+            if tag in _HTML_BLOCKS and not self.capture and not self.left_out:
+                self._flush_loose()
             while self.open:
                 name, out = self.open.pop()
                 self.left_out -= out
@@ -873,14 +900,21 @@ def _html(data: bytes) -> Extracted:
             return False
 
         def handle_data(self, data: str) -> None:
-            if self.capture and not self.left_out:
+            if self.left_out:
+                return
+            if self.capture:
                 self.buffer.append(data)
                 if any(self.links):
                     self.linked.append(data)
+                return
+            self.loose.append(data)
+            if any(self.links):
+                self.loose_linked.append(data)
 
     parser = Collector()
     try:
         parser.feed(data.decode("utf-8", errors="replace"))
+        parser._flush_loose()
     except Exception as exc:
         raise ExtractError("corrupt", "This HTML file could not be read.") from exc
     marked = [(tag, text) for tag, text, inside in parser.parts if inside]
