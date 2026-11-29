@@ -236,6 +236,13 @@ class KnowledgeBook:
                 str(row.get("store_collection")), actor.tenant_id, collection_id
             )
         )
+        # The database removes a collection's sources, jobs and documents with it
+        # (ON DELETE CASCADE). They leave the store too: a document left behind as
+        # "deleted" was written back after the collection was gone, and the save failed.
+        for bucket in ("knowledge_documents", "knowledge_sources", "ingestion_jobs"):
+            rows = getattr(self.store, bucket)
+            for key in [k for k, v in rows.items() if v.get("collection_id") == collection_id]:
+                rows.pop(key, None)
         self.store.knowledge_collections.pop(collection_id, None)
         remember(
             self.store,
