@@ -14,6 +14,7 @@ from ar_contracts.evals import parse_assertions, parse_gate, parse_input, parse_
 from ar_domain.audit.memory import remember
 from ar_domain.durable.tracking import keep
 from ar_domain.evals.metrics import RUNS
+from ar_domain.evals.scoring import case_grade
 
 if TYPE_CHECKING:
     from typing import Any
@@ -317,6 +318,9 @@ class EvalBook:
                         "tags": list(case.get("tags") or []) if isinstance(case, dict) else [],
                     },
                     "passed": bool(row.get("passed")),
+                    # pass, weak (right but missing some facts) or fail, as the run's
+                    # summary counts them, so a partial answer is not shown as a failure.
+                    "grade": case_grade(bool(row.get("passed")), _scores_of(row)),
                     "scores": row.get("scores") or {},
                     "output_text": row.get("output_text") or "",
                     "latency_ms": row.get("latency_ms"),
@@ -809,3 +813,8 @@ def _public_value(value: object) -> object:
     if isinstance(value, list):
         return [_public_value(item) for item in value]
     return value
+
+
+def _scores_of(row: dict[str, object]) -> dict[str, object]:
+    scores = row.get("scores")
+    return scores if isinstance(scores, dict) else {}

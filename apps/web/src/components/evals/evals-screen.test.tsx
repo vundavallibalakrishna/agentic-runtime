@@ -327,7 +327,7 @@ describe("evaluation screen", () => {
       results.getByRole("link", { name: messages.evals.openCaseRun }).getAttribute("href"),
     ).toBe("/runs/case-run");
     fireEvent.change(results.getByLabelText(messages.evals.outcome), {
-      target: { value: "failed" },
+      target: { value: "fail" },
     });
     expect(results.getByText(messages.evals.noResultMatches)).toBeTruthy();
     fireEvent.click(results.getByRole("button", { name: "Close" }));

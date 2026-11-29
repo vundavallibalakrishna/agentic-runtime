@@ -82,7 +82,7 @@ def summarise(
     for item in results:
         scores = item.get("scores")
         bag = scores if isinstance(scores, dict) else {}
-        grade = _case_grade(bool(item.get("passed")), bag)
+        grade = case_grade(bool(item.get("passed")), bag)
         grades[grade] = grades.get(grade, 0) + 1
         fact = _fact_coverage(bag)
         pages = _recall_score(bag)
@@ -309,7 +309,7 @@ def _as_floats(value: object) -> list[float]:
     return value if isinstance(value, list) else []
 
 
-def _case_grade(ok: bool, scores: Mapping[str, object]) -> str:  # noqa: FBT001
+def case_grade(ok: bool, scores: Mapping[str, object]) -> str:  # noqa: FBT001
     """Pass when the case passed. Weak when the only miss is a partial fact list."""
     if ok:
         return "pass"

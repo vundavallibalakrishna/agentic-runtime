@@ -2210,6 +2210,8 @@
     "runCloseHelp": "Closing stops this browser wait; it does not cancel a request already sent or undo a saved run.",
     "summary": "{passed} of {total} cases passed.",
     "factsMet": "{met} of {total} facts",
+    "partial": "Not fully complete",
+    "gradeSummary": "{pass} passed · {weak} not fully complete · {fail} need work",
     "missed": "Facts the answer missed",
     "forbidden": "Claims it should not have made",
     "unjudged": "{count, plural, one {# statement was} other {# statements were}} not judged: the judge model did not answer in the expected form.",

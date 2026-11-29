@@ -26,13 +26,19 @@ type EvalRun = {
   createdAt?: string | null;
   summary?: { cases?: number; passed?: number; passRate?: number | null } | null;
 };
+type Grade = "pass" | "weak" | "fail";
 type Result = {
   passed: boolean;
+  /** pass, weak (right but missing some facts) or fail; older results carry only passed. */
+  grade?: Grade | null;
   outputText?: string | null;
   runId?: string | null;
   case: { id: string; name?: string | null };
   scores?: JudgedScores;
 };
+const gradeOf = (row: Result): Grade => row.grade ?? (row.passed ? "pass" : "fail");
+// A partial answer is "not fully complete", never counted or shown as a failure.
+const gradeLabel = { pass: "passed", weak: "partial", fail: "failed" } as const;
 const selectClass =
   "h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-sm";
 const text = (value: unknown): value is string =>
@@ -69,7 +75,8 @@ function resultValid(value: unknown): value is Result {
     Boolean(result.case && text(result.case.id)) &&
     (result.case.name == null || typeof result.case.name === "string") &&
     (result.outputText == null || typeof result.outputText === "string") &&
-    (result.runId == null || text(result.runId))
+    (result.runId == null || text(result.runId)) &&
+    (result.grade == null || ["pass", "weak", "fail"].includes(result.grade))
   );
 }
 function pageRows<T>(
@@ -215,7 +222,7 @@ function RunResults({
     () =>
       (results ?? []).filter(
         (row) =>
-          (!outcome || row.passed === (outcome === "passed")) &&
+          (!outcome || gradeOf(row) === outcome) &&
           (!normalizedQuery ||
             [row.case.id, row.case.name, row.outputText, row.runId].some((value) =>
               value?.toLocaleLowerCase().includes(normalizedQuery),
@@ -224,6 +231,11 @@ function RunResults({
     [results, outcome, normalizedQuery],
   );
   const pagination = usePagedRows(matching, `${runId}::${query}::${outcome}`);
+  const counts = useMemo(() => {
+    const found = { pass: 0, weak: 0, fail: 0 };
+    for (const row of results ?? []) found[gradeOf(row)] += 1;
+    return found;
+  }, [results]);
   const search = useRef<HTMLInputElement>(null);
   const ongoing = run?.status === "queued" || run?.status === "running";
   const filtered = Boolean(query || outcome);
@@ -251,6 +263,11 @@ function RunResults({
                     maximumFractionDigits: 20,
                   }).format(run.summary.passRate),
                 })}
+              </span>
+            ) : null}
+            {results?.length ? (
+              <span className="text-sm" data-testid="grade-summary">
+                {t("gradeSummary", counts)}
               </span>
             ) : null}
           </div>
@@ -304,8 +321,9 @@ function RunResults({
                 onChange={(event) => setOutcome(event.target.value)}
               >
                 <option value="">{t("allOutcomes")}</option>
-                <option value="passed">{t("passed")}</option>
-                <option value="failed">{t("failed")}</option>
+                <option value="pass">{t("passed")}</option>
+                <option value="weak">{t("partial")}</option>
+                <option value="fail">{t("failed")}</option>
               </select>
             </label>
           </fieldset>
@@ -332,7 +350,7 @@ function RunResults({
                 className="rounded-lg border border-[var(--border)] p-3 text-sm"
               >
                 <p className="break-words font-medium">
-                  {row.case.name || row.case.id} · {row.passed ? t("passed") : t("failed")}
+                  {row.case.name || row.case.id} · {t(gradeLabel[gradeOf(row)])}
                   {factsMet(row.scores) ? ` · ${t("factsMet", factsMet(row.scores) ?? {})}` : ""}
                 </p>
                 <JudgedFindings scores={row.scores} />
