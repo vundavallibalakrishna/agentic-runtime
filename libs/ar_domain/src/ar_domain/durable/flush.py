@@ -279,15 +279,23 @@ async def _usage_events(
     return written
 
 
+# The table a store bucket's rows live in, where the two names differ. A removed row is
+# deleted from this table; a bucket missing here made the whole save fail.
+TABLE_OF_BUCKET = {
+    "versions": "agent_versions",
+    "knowledge_documents": "documents",
+    # Library documents live in ``documents`` since migration 0058.
+    "library_documents": "documents",
+    "tool_defs": "tools",
+    "events": "run_events",
+    "packs": "installed_packs",
+    "pack_resources": "installed_pack_resources",
+}
+
+
 async def _deletions(session: AsyncSession, pending: dict[str, list[dict[str, Any]]]) -> None:
-    tables = {
-        "versions": "agent_versions",
-        "knowledge_documents": "documents",
-        "tool_defs": "tools",
-        "events": "run_events",
-    }
     for bucket, rows in reversed(list(pending.items())):
-        table = tables.get(bucket, bucket)
+        table = TABLE_OF_BUCKET.get(bucket, bucket)
         # Both identifiers come exclusively from the fixed BUCKETS catalogue.
         for row in rows:
             if row.get("_deleted") and row.get("tenant_id") is not None:
