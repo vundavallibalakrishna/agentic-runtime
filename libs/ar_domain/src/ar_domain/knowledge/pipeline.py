@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from ar_common.time import utcnow
 from ar_domain.knowledge.boilerplate import block_settings, repeated_in_collection, without_repeated
 from ar_domain.knowledge.chunker import chunk_markdown
+from ar_domain.knowledge.dates import note_dates
 from ar_domain.knowledge.embedding import embed_for_collection
 from ar_domain.knowledge.index_text import indexed_text, passage_context
 from ar_domain.knowledge.metrics import INGEST_DOCUMENTS, INGEST_STAGE
@@ -61,6 +62,7 @@ async def ingest_document_async(store: Any, document_id: uuid.UUID, raw: bytes) 
         INGEST_DOCUMENTS.labels(kind="upload", result="failed").inc()
         return "failed"
     document["summary"] = _summary(markdown)
+    note_dates(document, raw)
     document["status"] = "embedding"
     try:
         drafts, vectors, dropped = await _passages(
@@ -111,6 +113,9 @@ async def index_into_version(
     # Parsing a large file (OCR of a scanned PDF) takes minutes of CPU. It runs off the
     # event loop, so the activity that called this can keep telling Temporal it is alive.
     markdown = await asyncio.to_thread(_parse, document, raw)
+    # A re-index reads the stored copy again, so a document indexed before dates were
+    # read gets them now, with no new fetch.
+    note_dates(document, raw)
     drafts, vectors, dropped = await _passages(
         store, building, markdown, _summary(markdown), title=str(document.get("title") or "")
     )

@@ -61,10 +61,13 @@ async def compose(store: Any, run: dict[str, object], question: str) -> dict[str
     hits = found.get("hits") if isinstance(found.get("hits"), list) else []
     if not found.get("answerable"):
         return _pack(_NO_DOCUMENTS, [], definition, question)
-    citations = allocate([hit for hit in hits if isinstance(hit, dict)])  # type: ignore[attr-defined]
+    found_hits = [hit for hit in hits if isinstance(hit, dict)]  # type: ignore[attr-defined]
+    citations = allocate(found_hits)
+    from ar_domain.knowledge.dates import date_note  # noqa: PLC0415
+
     passages = [
-        f"[{item['index']}] {str(item.get('snippet') or '').strip()}"
-        for item in citations
+        f"[{item['index']}]{date_note(hit)} {str(item.get('snippet') or '').strip()}"
+        for item, hit in zip(citations, found_hits, strict=True)
         if str(item.get("snippet") or "").strip()
     ]
     if not passages:
