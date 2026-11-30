@@ -255,6 +255,8 @@ def _append_system(
             + " Do not invent passages, citations, or page numbers."
         )
     elif isinstance(hits, list) and hits:
+        from ar_domain.knowledge.dates import date_note  # noqa: PLC0415
+
         blocks = []
         for index, hit in enumerate(hits, start=1):
             if not isinstance(hit, dict):
@@ -262,7 +264,10 @@ def _append_system(
             text = str(hit.get("text") or hit.get("snippet") or "")
             anchor = hit.get("anchor") or ""
             page = hit.get("page") or ""
-            blocks.append(f"[{index}] {hit.get('title')} anchor={anchor} page={page}\n{text}")
+            dated = date_note(hit)
+            blocks.append(
+                f"[{index}] {hit.get('title')}{dated} anchor={anchor} page={page}\n{text}"
+            )
         wrapped = wrap_untrusted(source="knowledge", content="\n\n".join(blocks))
         extra.append(
             "Answer from the knowledge passages. After each claim, cite the number of the "

@@ -1016,6 +1016,7 @@ def _found_text(
     hits = structured.get("hits") if isinstance(structured, dict) else None
     if not isinstance(hits, list) or not hits:
         return None
+    from ar_domain.knowledge.dates import date_note  # noqa: PLC0415
     from ar_domain.knowledge.members import number_found  # noqa: PLC0415
 
     numbers = number_found(run, hits)
@@ -1023,7 +1024,9 @@ def _found_text(
     lines = []
     for number, hit in zip(numbers, rows, strict=True):
         source = str(hit.get("uri") or "")
-        label = f"{hit.get('title') or 'Source'}" + (f" ({source})" if source else "")
+        label = (
+            f"{hit.get('title') or 'Source'}" + (f" ({source})" if source else "") + date_note(hit)
+        )
         body = str(hit.get("text") or hit.get("snippet") or "")[:_FOUND_CHARS]
         lines.append(f"[{number}] {label}\n{body}")
     return wrap_tool_result(tool=qualified, call_id=call_id, content="\n\n".join(lines))

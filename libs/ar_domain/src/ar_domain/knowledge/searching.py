@@ -12,6 +12,7 @@ from ar_domain.knowledge.access import (
     principals,
     readable_classes,
 )
+from ar_domain.knowledge.dates import hit_dates
 from ar_domain.knowledge.embedding import (
     collection_dims,
     embedder_for_collection,
@@ -260,6 +261,8 @@ def _hit(store: Any, row: Any) -> dict[str, object]:
         "rerank_text": "\n".join(part for part in (title, path, prefix, text) if part),
         "external_id": str(document.get("external_id") if isinstance(document, dict) else ""),
         "source_id": document.get("source_id") if isinstance(document, dict) else None,
+        # When the page or file says it was written, so an old source reads as old.
+        **(hit_dates(document) if isinstance(document, dict) else {}),
     }
 
 

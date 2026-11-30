@@ -748,11 +748,13 @@ async def _documents(session: AsyncSession, rows: list[dict[str, Any]]) -> None:
         INSERT INTO documents (
             id, tenant_id, collection_id, source_id, external_id, uri, title, mime_type,
             version_hash, size_bytes, classification, acl_principals, acl_hash, summary,
-            status, error, indexed_at, created_at, updated_at, raw_file_id
+            status, error, indexed_at, created_at, updated_at, raw_file_id,
+            source_modified_at, metadata
         ) VALUES (
             :id, :tenant_id, :collection_id, :source_id, :external_id, :uri, :title, :mime_type,
             :version_hash, :size_bytes, :classification, :acl_principals, :acl_hash, :summary,
-            :status, :error, :indexed_at, :created_at, :updated_at, :raw_file_id
+            :status, :error, :indexed_at, :created_at, :updated_at, :raw_file_id,
+            :source_modified_at, CAST(:metadata AS jsonb)
         )
         ON CONFLICT (id) DO UPDATE SET
             title = EXCLUDED.title,
@@ -766,6 +768,8 @@ async def _documents(session: AsyncSession, rows: list[dict[str, Any]]) -> None:
             classification = EXCLUDED.classification,
             size_bytes = EXCLUDED.size_bytes,
             raw_file_id = EXCLUDED.raw_file_id,
+            source_modified_at = EXCLUDED.source_modified_at,
+            metadata = EXCLUDED.metadata,
             updated_at = EXCLUDED.updated_at
     """
     for row in rows:
@@ -801,6 +805,9 @@ async def _documents(session: AsyncSession, rows: list[dict[str, Any]]) -> None:
                 "created_at": as_dt(row.get("created_at")) or now,
                 "updated_at": as_dt(row.get("updated_at")) or now,
                 "raw_file_id": as_uuid(row.get("raw_file_id")),
+                # When the document says it was written and changed (knowledge.dates).
+                "source_modified_at": as_dt(row.get("source_modified_at")),
+                "metadata": as_json(row.get("metadata"), {}),
             },
         )
 
