@@ -377,6 +377,21 @@ export type Grounding = "off" | "preferred" | "strict";
 export type Followups = boolean;
 export type Followupcount = number;
 export type Maxwords = number | null;
+/**
+ * @maxItems 10
+ */
+export type Answerrules =
+  | []
+  | [string]
+  | [string, string]
+  | [string, string, string]
+  | [string, string, string, string]
+  | [string, string, string, string, string]
+  | [string, string, string, string, string, string]
+  | [string, string, string, string, string, string, string]
+  | [string, string, string, string, string, string, string, string]
+  | [string, string, string, string, string, string, string, string, string]
+  | [string, string, string, string, string, string, string, string, string, string];
 export type Recordmode = "off" | "on";
 export type Piimasking = boolean;
 export type Injectionclassifier = boolean;
@@ -718,6 +733,7 @@ export interface OutputSpec {
   followups?: Followups;
   followupCount?: Followupcount;
   maxWords?: Maxwords;
+  answerRules?: Answerrules;
 }
 export interface Jsonschema {
   [k: string]: unknown;
@@ -1177,6 +1193,7 @@ export interface OutputSpec1 {
   followups?: Followups;
   followupCount?: Followupcount;
   maxWords?: Maxwords;
+  answerRules?: Answerrules;
 }
 /**
  * This interface was referenced by `Bundle`'s JSON-Schema

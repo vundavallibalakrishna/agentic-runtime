@@ -280,7 +280,7 @@ def _append_system(
         extra.append(_LIBRARY_MISS)
     else:
         extra.append(_NO_LIBRARY)
-    rule = length_rule(definition)
+    rule = closing_rules(definition)
     if rule:
         # Last, after the passages and right before the question: a rule at the top of a
         # long prompt was ignored (26 of 36 answers ran past a 120-word limit).
@@ -294,6 +294,37 @@ def max_words(definition: dict[str, object] | None) -> int | None:
     output = definition.get("output") if isinstance(definition, dict) else None
     raw = output.get("max_words", output.get("maxWords")) if isinstance(output, dict) else None
     return raw if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0 else None
+
+
+def answer_rules(definition: dict[str, object] | None) -> list[str]:
+    """``output.answerRules`` when the agent sets them."""
+    output = definition.get("output") if isinstance(definition, dict) else None
+    raw = (
+        output.get("answer_rules", output.get("answerRules")) if isinstance(output, dict) else None
+    )
+    if not isinstance(raw, list):
+        return []
+    return [" ".join(str(item).split()) for item in raw if str(item).strip()][:10]
+
+
+def closing_rules(definition: dict[str, object] | None) -> str:
+    """What the model reads last: the agent's answer rules, then the length rule.
+
+    The agent's instructions come first in a long prompt, and the passages after them; a
+    small model followed rules stated there much less often (an old page's job title
+    stated as current, a legal verdict despite "do not give legal advice"). The rules the
+    agent names are repeated here, next to the question.
+    """
+    parts: list[str] = []
+    rules = answer_rules(definition)
+    if rules:
+        parts.append(
+            "Before you answer, keep to these rules:\n" + "\n".join(f"- {r}" for r in rules)
+        )
+    length = length_rule(definition)
+    if length:
+        parts.append(length)
+    return "\n\n".join(parts)
 
 
 def length_rule(definition: dict[str, object] | None) -> str:
