@@ -1225,20 +1225,11 @@ _LENGTH_FLOOR_TOKENS = 256
 
 
 def _model_window(store: Any, run: dict[str, object]) -> int | None:
-    finder = getattr(store, "_alias_target", None)
-    if not callable(finder):
+    from ar_domain.knowledge.room import alias_window  # noqa: PLC0415
+
+    if not callable(getattr(store, "_alias_target", None)):
         return None
-    try:
-        tenant = uuid.UUID(str(run.get("tenant_id")))
-    except ValueError:
-        return None
-    found = finder(tenant, model_alias_for(store, run))
-    if not isinstance(found, tuple) or len(found) < 2 or not isinstance(found[1], dict):
-        return None
-    raw = found[1].get("context_window")
-    if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
-        return raw
-    return None
+    return alias_window(store, run.get("tenant_id"), model_alias_for(store, run))
 
 
 def _prompt_budget(
@@ -1428,18 +1419,23 @@ def _fit_context(
     *,
     force: bool = False,
 ) -> list[dict[str, object]]:
+    from ar_domain.knowledge.room import room_for  # noqa: PLC0415
     from ar_domain.loop.context import context_book, context_limits, fit_messages  # noqa: PLC0415
 
     settings = context_limits(definition)
     cap = _prompt_budget(store, run, limits, definition)
+    # The agent's own size for one tool result, else what its model has room for.
+    part = (
+        settings["tool_result_max_tokens"] or room_for(_model_window(store, run)).tool_result_tokens
+    )
     if force:
         cap = max(256, cap // 2)
     fitted, note = fit_messages(
         messages,
         max_tokens=cap,
         retained=context_book(run),
-        tool_result_max_tokens=int(settings["tool_result_max_tokens"]),
-        threshold=0.0 if force else settings["compaction_threshold"],
+        tool_result_max_tokens=int(part),
+        threshold=0.0 if force else float(settings["compaction_threshold"] or 0.7),
     )
     if note is not None:
         run["compaction"] = note

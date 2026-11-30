@@ -104,4 +104,4 @@ def test_the_models_own_number_wins_up_to_the_install_ceiling(
 ) -> None:
     store = _Store({"knowledge": {"topK": 5}})
     assert _searched(monkeypatch, store, _agent_version_id="v1", top_k=3)["top_k"] == 3
-    assert _searched(monkeypatch, store, _agent_version_id="v1", top_k=99)["top_k"] == 20
+    assert _searched(monkeypatch, store, _agent_version_id="v1", top_k=99)["top_k"] == 60

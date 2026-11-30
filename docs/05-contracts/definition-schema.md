@@ -110,7 +110,7 @@ spec:
     maxParallelToolCalls: 4
   context:
     compactionThreshold: 0.7   # fraction of the model context window
-    toolResultMaxTokens: 4000
+    toolResultMaxTokens: null   # unset follows the model's window: 32000 at 256k+, 12000 at 64k+, else 4000
     historyMaxMessages: 40
   output:
     citations: preferred        # required | preferred | off
@@ -153,10 +153,10 @@ spec:
 | `taskTemplates` | object[] | ≤ 30. Each has `id`, `prompt`, `items`, `outputSchema` and an optional `strategy`. Core ships none. |
 | `knowledge.context_turns` | integer | 0..10, default 2. Before the first model call the new message is searched, and so is each of the person's last `context_turns` earlier messages in the conversation, newest first; the hits are fused with the new message's best passage first. 0 searches the new message alone |
 | `knowledge.min_score` | number or null | 0..1; unset takes the rerank model's own bar (`requestOptions.rerank.min_score`, [spec 04](../03-specs/04-model-gateway.md)) |
-| `knowledge.topK` | int or null | ≥ 1. Passages one search returns, for the retrieval before a turn and for the `knowledge.search` tool when the model names no number. Unset uses `AR_KNOWLEDGE_TOP_K` (16); never more than `AR_KNOWLEDGE_SEARCH_MAX_HITS` (20) |
+| `knowledge.topK` | int or null | ≥ 1. Passages one search returns, for the retrieval before a turn and for the `knowledge.search` tool when the model names no number. Unset follows the answering model's context window (`knowledge.room`: 60 at 256k tokens and above, 24 at 64k and above), else `AR_KNOWLEDGE_TOP_K` (16); never more than `AR_KNOWLEDGE_SEARCH_MAX_HITS` (60) |
 | `knowledge.candidateK` | int or null | 1..200. Passages fetched before fusion and the per-document cap. Unset uses `AR_KNOWLEDGE_CANDIDATE_K` (60). The answer still keeps `knowledge.topK` |
-| `knowledge.maxPerDocument` | int | 1..20, default 2. How many of the selected passages may come from one document |
-| `knowledge.contextChars` | int or null | 500..200000. Characters of passage text placed in the prompt. Unset uses `AR_DOCUMENT_RETRIEVAL_BUDGET` (30000) |
+| `knowledge.maxPerDocument` | int or null | 1..20. How many of the selected passages may come from one document. Unset follows the answering model's context window (4 at 256k tokens and above, 3 at 64k and above), else `AR_KNOWLEDGE_MAX_PASSAGES_PER_DOCUMENT` (2) |
+| `knowledge.contextChars` | int or null | 500..200000. Characters of passage text placed in the prompt. Unset follows the answering model's context window (400,000 at 256k tokens and above, 120,000 at 64k and above), else `AR_DOCUMENT_RETRIEVAL_BUDGET` (30000) |
 | `knowledge.planQueries` | bool | Default true. Before searching, one short model call rewrites the question and the recent turns into one to four search queries, which run together and are merged. Set false to search the question as asked. An agent with no collections never plans. The call uses `knowledge.plannerAlias` when set, otherwise `model.fastAlias` when that alias is connected, otherwise `model.alias` |
 | `skills` | slug[] | ≤ 30; published skills. A `slug@^1` constraint resolves at publish ([spec 14](../03-specs/14-skills.md)) |
 | `memory.read_scopes` | enum[] | subset of `user`, `agent`, `team`, `agent_user` |

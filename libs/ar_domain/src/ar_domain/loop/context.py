@@ -22,7 +22,7 @@ _SUMMARY_PREFIX = "Earlier conversation, summarised:"
 RETRIEVE = "context.retrieve"
 
 
-def context_limits(definition: dict[str, object]) -> dict[str, float]:
+def context_limits(definition: dict[str, object]) -> dict[str, float | None]:
     """The agent's context settings, with the contract's defaults for anything omitted."""
     from ar_contracts.definitions import ContextSpec  # noqa: PLC0415
 
