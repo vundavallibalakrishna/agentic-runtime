@@ -226,6 +226,20 @@
           "default": null,
           "title": "Contextchars"
         },
+        "wholePagePassages": {
+          "anyOf": [
+            {
+              "maximum": 50,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wholepagepassages"
+        },
         "planQueries": {
           "default": true,
           "title": "Planqueries",
@@ -920,6 +934,7 @@
         "candidateK": null,
         "maxPerDocument": 2,
         "contextChars": null,
+        "wholePagePassages": null,
         "planQueries": true,
         "plannerAlias": null
       }

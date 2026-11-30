@@ -93,6 +93,10 @@ class KnowledgeSpec(_Model):
     # Characters of passage text placed in the prompt. Unset uses
     # ``AR_DOCUMENT_RETRIEVAL_BUDGET`` (30000).
     context_chars: int | None = Field(default=None, ge=500, le=200_000)
+    # When a chosen passage comes from a document of at most this many passages, the
+    # rest of the document is added in order. 0 turns it off. Unset follows the
+    # context window of the agent's model (8 on a large window, 4 on a medium one).
+    whole_page_passages: int | None = Field(default=None, ge=0, le=50)
     # One short model call rewrites the question into a few search queries before
     # the passages are fetched. Off skips that call. On by default for an agent
     # that names collections; an agent with no library never plans.

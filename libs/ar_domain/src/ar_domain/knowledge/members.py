@@ -214,16 +214,18 @@ async def retrieve(
     context_chars: int | None = None,
     plan: bool = False,
     planner_alias: str | None = None,
+    whole_page_passages: int = 0,
 ) -> dict[str, object]:
     """Hybrid search trimmed to the prompt budget. The trace lists every chunk used.
 
     ``min_score`` drops chunks that do not clear it. Citations are only those chunks.
     When none do, ``answer`` says the library does not contain the answer.
     ``earlier`` is what the person said before in this conversation, each searched
-    as well, so a follow-up finds what it refers to.
+    as well, so a follow-up finds what it refers to. A chosen passage from a document of
+    at most ``whole_page_passages`` passages brings the rest of that document.
     """
     from ar_domain.knowledge.retrieval import diversify, max_per_document  # noqa: PLC0415
-    from ar_domain.knowledge.searching import search_async  # noqa: PLC0415
+    from ar_domain.knowledge.searching import search_async, whole_pages  # noqa: PLC0415
     from ar_domain.knowledge.threshold import LIBRARY_MISS, clears  # noqa: PLC0415
 
     queries = message_queries(query)
@@ -274,7 +276,12 @@ async def retrieve(
         top_k=min(max(ceiling, 1), _max_hits()),
         per_document=max_per_document(max_passages_per_document),
     )
-    hits = [hit for hit in fused if clears(hit, min_score)]
+    hits = whole_pages(
+        store,
+        [hit for hit in fused if clears(hit, min_score)],
+        most_passages=whole_page_passages,
+        room=len(fused),
+    )
     budget = _context_budget(context_chars)
     kept: list[dict[str, object]] = []
     used = 0
