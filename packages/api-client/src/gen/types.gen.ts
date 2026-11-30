@@ -1220,6 +1220,10 @@ export type EvalRunBody = {
      * Agentid
      */
     agentId?: string | null;
+    /**
+     * Caseids
+     */
+    caseIds?: Array<string> | null;
 };
 
 /**

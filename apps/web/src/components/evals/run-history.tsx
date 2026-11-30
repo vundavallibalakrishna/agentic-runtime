@@ -16,6 +16,7 @@ import { ApiError, api, type DisplayError, type Session } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { loadSession } from "@/lib/session";
 
+import { AddAnswer } from "./add-answer";
 import { factsMet, JudgedFindings, type JudgedScores } from "./eval-results";
 
 type EvalRun = {
@@ -113,11 +114,13 @@ function RunResults({
   agentId,
   suiteNames,
   onAccessLost,
+  onOpenRun,
 }: {
   runId: string;
   agentId?: string;
   suiteNames: ReadonlyMap<string, string>;
   onAccessLost: (error: DisplayError) => void;
+  onOpenRun: (runId: string) => void;
 }) {
   const t = useTranslations("evals"),
     locale = useLocale();
@@ -355,6 +358,14 @@ function RunResults({
                 </p>
                 <JudgedFindings scores={row.scores} />
                 {row.outputText ? <RecordedOutput value={row.outputText} /> : null}
+                {gradeOf(row) !== "pass" && run.agentId && !ongoing ? (
+                  <AddAnswer
+                    suiteId={run.suiteId}
+                    caseId={row.case.id}
+                    agentId={run.agentId}
+                    onCheck={onOpenRun}
+                  />
+                ) : null}
                 {row.runId ? (
                   <Link
                     className="mt-2 inline-block underline"
@@ -621,6 +632,7 @@ function RunHistory({
             agentId={agentId}
             suiteNames={suiteNames}
             onAccessLost={clearProtected}
+            onOpenRun={onSelect}
           />
         </DialogContent>
       </Dialog>

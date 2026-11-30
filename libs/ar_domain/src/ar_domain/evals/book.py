@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
 _KINDS = frozenset({"functional", "retrieval", "safety", "red_team"})
 _TRIGGERS = frozenset({"manual", "publish_gate", "schedule", "ci"})
+_MAX_RUN_CASES = 500
 
 
 class EvalBook:
@@ -265,6 +266,7 @@ class EvalBook:
             "trigger": trigger,
             "tags": _tags(body.get("tags")),
             "mock_all_tools": bool(body.get("mock_all_tools")),
+            "case_ids": self._suite_cases(suite_id, body.get("case_ids")),
             "change_note": str(body.get("change_note") or ""),
             "started_at": None,
             "finished_at": None,
@@ -504,6 +506,22 @@ class EvalBook:
             "tags": _string_list(row.get("tags")),
         }
 
+    def _suite_cases(self, suite_id: uuid.UUID, value: object) -> list[uuid.UUID]:
+        """The named cases of this suite a run is limited to; none named runs every case."""
+        if value is None:
+            return []
+        if not isinstance(value, list) or len(value) > _MAX_RUN_CASES:
+            raise ValidationFailedError(f"caseIds must be a list of at most {_MAX_RUN_CASES}")
+        named: list[uuid.UUID] = []
+        for item in value:
+            case_id = _optional_uuid(item)
+            case = self.store.eval_cases.get(case_id) if case_id is not None else None
+            if case_id is None or not isinstance(case, dict) or case.get("suite_id") != suite_id:
+                raise ValidationFailedError("caseIds names a case that is not in this suite")
+            if case_id not in named:
+                named.append(case_id)
+        return named
+
     def _run_view(self, row: dict[str, object]) -> dict[str, object]:
         return {
             "id": row.get("id"),
@@ -517,6 +535,7 @@ class EvalBook:
             "temporal_workflow_id": row.get("temporal_workflow_id"),
             "triggered_by": row.get("triggered_by"),
             "trigger": row.get("trigger"),
+            "case_ids": [str(item) for item in _list(row.get("case_ids"))],
             "started_at": row.get("started_at"),
             "finished_at": row.get("finished_at"),
             "created_at": row.get("created_at"),
@@ -818,3 +837,7 @@ def _public_value(value: object) -> object:
 def _scores_of(row: dict[str, object]) -> dict[str, object]:
     scores = row.get("scores")
     return scores if isinstance(scores, dict) else {}
+
+
+def _list(value: object) -> list[object]:
+    return list(value) if isinstance(value, list | tuple) else []

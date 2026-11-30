@@ -60,6 +60,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe("saved evaluation runs", () => {
+  it("offers to add an answer only where the answer was not complete", async () => {
+    server.use(
+      http.get("*/api/v1/eval-runs/run-1/results", () =>
+        HttpResponse.json({
+          items: [result, { case: { id: "weak", name: "Offices" }, passed: false, grade: "weak" }],
+        }),
+      ),
+    );
+    show();
+    const dialog = await open();
+    expect(
+      await dialog.findAllByRole("button", { name: messages.evals.addAnswer.open }),
+    ).toHaveLength(1);
+  });
   it("renders the actual instant with a zone and full run identity", async () => {
     show();
     const time = await screen.findByText(formatDateTime(run.createdAt, "en"));

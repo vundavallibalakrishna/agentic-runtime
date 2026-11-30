@@ -74,6 +74,8 @@ class EvalRunBody(ApiModel):
     baseline_eval_run_id: uuid.UUID | None = None
     tags: list[str] | None = None
     agent_id: uuid.UUID | None = None
+    # Run only these cases of the suite, such as one answer checked again.
+    case_ids: list[uuid.UUID] | None = None
 
 
 def _book(request: Request) -> EvalBook:

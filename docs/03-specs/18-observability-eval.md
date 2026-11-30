@@ -107,7 +107,9 @@ Body `{fileId}` (a stored file with `files.kind='eval_dataset'`) or `{content}` 
 #### POST /api/v1/eval-suites/{suite_id}/cases:from-conversation
 Body `{conversation_id, message_id, assertions?}` → creates a case from the conversation's user turns up to `message_id`, default assertion `lexical_overlap` with rubric derived from the feedback comment. Overlap is `not_judged`.
 #### POST /api/v1/eval-suites/{suite_id}:run
-`evals:run`. Body `{agent_version_ref: "draft"|"published"|int, model_alias_override?, baseline_eval_run_id?, tags?: [..] (subset of cases)}` → `202 EvalRun`.
+`evals:run`. Body `{agent_version_ref: "draft"|"published"|int, model_alias_override?, baseline_eval_run_id?, tags?: [..] (subset of cases), case_ids?: [uuid] (only these cases of the suite, at most 500; a case of another suite is a 422)}` → `202 EvalRun`. The run keeps `case_ids` so the worker runs only those (migration 0076).
+
+In the run results, a case whose answer was not fully complete or wrong offers **Add an answer**: the person writes the answer the agent should have given; it is saved to a knowledge base the agent reads, as a text document titled with the question (`POST /api/v1/knowledge/collections/{id}/members`, `kind: text`, `externalId: answer:<hash of the question>`, so a new answer to the same question replaces the old one), and **Check again** starts a run of that one case (OQ-221).
 #### GET /api/v1/eval-runs
 Query `suite_id`, `agent_id`, `status`.
 #### GET /api/v1/eval-runs/{eval_run_id}

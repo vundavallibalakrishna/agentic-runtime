@@ -148,11 +148,11 @@ async def _runs(session: AsyncSession, rows: list[dict[str, Any]]) -> None:
         INSERT INTO eval_runs (
             id, tenant_id, suite_id, agent_version_id, model_alias_override, status,
             summary, baseline_eval_run_id, temporal_workflow_id, triggered_by, trigger,
-            tags, mock_all_tools, started_at, finished_at, created_at
+            tags, mock_all_tools, case_ids, started_at, finished_at, created_at
         ) VALUES (
             :id, :tenant_id, :suite_id, :agent_version_id, :model_alias_override, :status,
             CAST(:summary AS jsonb), :baseline_eval_run_id, :temporal_workflow_id,
-            :triggered_by, :trigger, :tags, :mock_all_tools, :started_at, :finished_at,
+            :triggered_by, :trigger, :tags, :mock_all_tools, :case_ids, :started_at, :finished_at,
             :created_at
         )
         ON CONFLICT (id) DO UPDATE SET
@@ -194,6 +194,7 @@ async def _runs(session: AsyncSession, rows: list[dict[str, Any]]) -> None:
                 "trigger": trigger,
                 "tags": [str(item) for item in tags] if isinstance(tags, list) else [],
                 "mock_all_tools": row.get("mock_all_tools") is True,
+                "case_ids": _case_ids(row.get("case_ids")),
                 "started_at": as_dt(row.get("started_at")),
                 "finished_at": as_dt(row.get("finished_at")),
                 "created_at": as_dt(row.get("created_at")) or now,
@@ -246,3 +247,8 @@ async def _results(session: AsyncSession, rows: list[dict[str, Any]]) -> None:
                 "created_at": as_dt(row.get("created_at")) or now,
             },
         )
+
+
+def _case_ids(value: object) -> list[uuid.UUID]:
+    found = [as_uuid(item) for item in value] if isinstance(value, list) else []
+    return [item for item in found if item is not None]

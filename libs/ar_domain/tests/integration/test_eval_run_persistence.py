@@ -58,6 +58,16 @@ async def test_the_worker_reads_the_agent_tags_and_tool_choice_of_a_run(database
     agent_id = uuid.UUID(str(created["id"]))
     book = EvalBook(api)
     suite = book.create_suite(actor, {"name": f"Suite {slug}", "agent_id": agent_id})
+    case = book.create_case(
+        actor,
+        uuid.UUID(str(suite["id"])),
+        {
+            "name": "one",
+            "input": {"messages": ["hello"]},
+            "assertions": [{"type": "contains", "value": "hello"}],
+        },
+    )
+    case_id = uuid.UUID(str(case["id"]))
     started = book.start_run(
         actor,
         uuid.UUID(str(suite["id"])),
@@ -66,6 +76,7 @@ async def test_the_worker_reads_the_agent_tags_and_tool_choice_of_a_run(database
             "agent_version_ref": "draft",
             "tags": ["safety"],
             "mock_all_tools": True,
+            "case_ids": [str(case_id)],
         },
     )
     run_id = uuid.UUID(str(started["id"]))
@@ -78,11 +89,14 @@ async def test_the_worker_reads_the_agent_tags_and_tool_choice_of_a_run(database
     assert loaded["agent_id"] == agent_id
     assert loaded["tags"] == ["safety"]
     assert loaded["mock_all_tools"] is True
+    # A run limited to named cases, such as one answer checked again, runs only those.
+    assert loaded["case_ids"] == [case_id]
     assert loaded["agent_version_id"] == api.eval_runs[run_id]["agent_version_id"]
     # The database is shared with the other tests of this run: leave it as it was found.
     async with AsyncSession(engine) as session, session.begin():
         for statement in (
             "DELETE FROM eval_runs WHERE id = :run",
+            "DELETE FROM eval_cases WHERE suite_id = :suite",
             "DELETE FROM eval_suites WHERE id = :suite",
             "UPDATE agents SET draft_version_id = NULL, published_version_id = NULL "
             "WHERE id = :agent",

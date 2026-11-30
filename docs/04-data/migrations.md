@@ -82,6 +82,7 @@
 | 0073 | `extraction_status` | `document_extractions.status`. Existing rows are `done`. Downgrade drops the column |
 | 0074 | `tool_call_retrieval` | Nullable `tool_calls.retrieval`: the passage and document ids a search returned, with score, query and rank. No passage text. Downgrade drops the column |
 | 0073 | `service_users` | `users.kind` (`person` or `service`), and a user row for each service account, so what a service account creates has an owner. Downgrade refuses while a service user owns a file, a conversation or a run |
+| 0076 | `eval_run_cases` | Expand only. `eval_runs` gains `case_ids uuid[] NOT NULL DEFAULT '{}'`: the cases a run is limited to, so one answer can be checked again; empty runs every case. Downgrade drops the column |
 
 Deferred foreign keys that reference tables created in later revisions are added in the later revision (listed in the Content column above). Revision 0022 only creates `sod_constraints`; `review_queues`, `review_items` and `signoffs` are revision 0021. M5-T09 depends on 0021 and adds 0022.
 
