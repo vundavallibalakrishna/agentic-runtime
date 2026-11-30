@@ -149,7 +149,9 @@ class SandboxSpec(_Model):
 
 class ContextSpec(_Model):
     compaction_threshold: float = Field(default=0.7, ge=0.4, le=0.9)
-    tool_result_max_tokens: int = Field(default=4000, ge=1)
+    # Unset: follows the context window of the agent's model (knowledge.room); 4000 when
+    # the window is not known.
+    tool_result_max_tokens: int | None = Field(default=None, ge=1)
     history_max_messages: int = Field(default=40, ge=1)
 
 

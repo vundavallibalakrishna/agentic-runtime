@@ -155,20 +155,26 @@ async def _retrieve(
     from ar_domain.knowledge.threshold import retrieval_bar  # noqa: PLC0415
 
     actor = Actor(tenant, user, PERMISSION_KEYS)
+    from ar_domain.knowledge.room import agent_room  # noqa: PLC0415
+
+    # What the agent leaves unset follows the context window of the model it answers with.
+    room = agent_room(store, tenant, definition)
     try:
         return await retrieve(
             store,
             actor,
             ids,
             user_text,
-            top_k=_top_k(definition),
+            top_k=_optional_int(definition, "top_k", "topK") or room.top_k,
             min_score=retrieval_bar(store, tenant, definition),
             earlier=earlier_user_turns(store, run, _context_turns(definition)),
             candidate_k=_optional_int(definition, "candidate_k", "candidateK"),
             max_passages_per_document=_optional_int(
                 definition, "max_per_document", "maxPerDocument"
-            ),
-            context_chars=_optional_int(definition, "context_chars", "contextChars"),
+            )
+            or room.per_document,
+            context_chars=_optional_int(definition, "context_chars", "contextChars")
+            or room.context_chars,
             plan=_wants_plan(definition),
             planner_alias=_planner_alias(store, tenant, definition),
         )
@@ -370,15 +376,6 @@ def _optional_int(definition: dict[str, object], *names: str) -> int | None:
         if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
             return raw
     return None
-
-
-def _top_k(definition: dict[str, object]) -> int:
-    """How many passages one query may bring: the agent's ``knowledge.topK``, else the install's."""
-    from ar_domain.knowledge.retrieval import result_count  # noqa: PLC0415
-
-    knowledge = definition.get("knowledge")
-    raw = knowledge.get("top_k", knowledge.get("topK")) if isinstance(knowledge, dict) else None
-    return result_count(raw)
 
 
 def _collection_slugs(definition: dict[str, object]) -> set[str]:

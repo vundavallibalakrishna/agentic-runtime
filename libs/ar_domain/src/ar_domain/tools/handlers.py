@@ -589,13 +589,20 @@ def _round_robin(ranked: list[list[dict[str, object]]]) -> list[dict[str, object
 
 
 def _retrieval_limits(store: Any, arguments: dict[str, object]) -> dict[str, int]:
-    """The calling agent's result count, retrieval pool and per-document cap, when it sets them."""
+    """The calling agent's result count, retrieval pool and per-document cap.
+
+    What the agent sets wins. A result count or per-document cap it leaves unset follows
+    the context window of the model it answers with (``knowledge.room``).
+    """
+    from ar_domain.knowledge.room import agent_room  # noqa: PLC0415
+
     version = getattr(store, "versions", {}).get(arguments.get("_agent_version_id"))
     definition = version.get("definition") if isinstance(version, dict) else None
+    room = agent_room(store, arguments.get("_tenant_id"), definition)
     knowledge = definition.get("knowledge") if isinstance(definition, dict) else None
+    limits: dict[str, int] = {"top_k": room.top_k, "max_per_document": room.per_document}
     if not isinstance(knowledge, dict):
-        return {}
-    limits: dict[str, int] = {}
+        return limits
     for key, *names in (
         ("top_k", "top_k", "topK"),
         ("candidate_k", "candidate_k", "candidateK"),
@@ -662,7 +669,7 @@ def _knowledge(store: Any, name: str, arguments: dict[str, object]) -> dict[str,
         raw_ids = [row["id"] for row in collections]
     from ar_domain.knowledge.retrieval import result_count  # noqa: PLC0415
 
-    # The model's own number, else the agent's knowledge.topK, else the install's.
+    # The model's own number, else the agent's knowledge.topK, else what its model has room for.
     raw_top = arguments.get("top_k")
     agent_top = _retrieval_limits(store, arguments).get("top_k")
     top_k = result_count(raw_top if _whole(raw_top) else agent_top)

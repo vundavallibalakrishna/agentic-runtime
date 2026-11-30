@@ -507,7 +507,9 @@ class BaseServiceSettings(BaseSettings):
     ingest_max_bytes: int = Field(default=209_715_200, ge=1)
     ingest_inline_max_bytes: int = Field(default=256 * 1024, ge=1)
     knowledge_fetch_max_bytes: int = Field(default=2_000_000, ge=1)
-    knowledge_search_max_hits: int = Field(default=20, ge=1)
+    # The most results one search may return, whatever the caller or the model's window
+    # asks: the operator's ceiling on what a search costs.
+    knowledge_search_max_hits: int = Field(default=60, ge=1)
     # Passages one search returns when neither the caller nor the agent (knowledge.topK)
     # names a number. At 8, a question that needs three or four pages often lost one.
     knowledge_top_k: int = Field(default=16, ge=1)

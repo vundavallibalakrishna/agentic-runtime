@@ -9,7 +9,6 @@ from ar_domain.agents.access import Actor
 from ar_domain.chat.service import demo_id
 from ar_domain.knowledge.book import KnowledgeBook
 from ar_domain.knowledge.members import _fused, add_member, message_queries, retrieve
-from ar_domain.workspace.turn import _top_k
 from ar_testing.demo import demo_store
 
 
@@ -31,12 +30,6 @@ def test_fusing_takes_each_querys_best_hit_before_any_second_hit() -> None:
     second = [{"chunk_id": "a"}, {"chunk_id": "c"}]
     third: list[dict[str, object]] = []
     assert [hit["chunk_id"] for hit in _fused([first, second, third])] == ["a", "b", "c"]
-
-
-def test_the_agents_own_top_k_is_used() -> None:
-    assert _top_k({"knowledge": {"top_k": 3}}) == 3
-    assert _top_k({"knowledge": {"top_k": "many"}}) == _top_k({})
-    assert _top_k({}) > 0
 
 
 def _library(store: object, tenant: uuid.UUID, title: str, text: str) -> uuid.UUID:

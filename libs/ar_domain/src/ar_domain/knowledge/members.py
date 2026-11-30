@@ -163,6 +163,8 @@ def _max_hits() -> int:
     return int(get_settings().knowledge_search_max_hits)
 
 
+# The most separate questions one message is searched as. Each is a search of its own.
+_MAX_QUERIES = 20
 _ITEM = re.compile(r"^\s*(?:[-*\u2022]|\(?\w{1,6}[.):])\s+\S")
 
 
@@ -179,7 +181,7 @@ def message_queries(text: str) -> list[str]:
     items = [line for line in lines if _ITEM.match(line) or line.endswith("?")]
     if len(items) < 2:
         return [text]
-    return items[: _max_hits()]
+    return items[:_MAX_QUERIES]
 
 
 def _fused(ranked: list[list[dict[str, object]]]) -> list[dict[str, object]]:
