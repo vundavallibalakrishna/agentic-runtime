@@ -58,7 +58,8 @@ describe("AddAnswer", () => {
     const onCheck = show();
     fireEvent.click(screen.getByRole("button", { name: text.open }));
     const question = await screen.findByLabelText(text.question);
-    expect((question as HTMLInputElement).value).toBe("Which offices are there?");
+    // A follow-up keeps the conversation it follows, so the saved question stands alone.
+    expect((question as HTMLInputElement).value).toBe("Hi Which offices are there?");
     // One knowledge base: nothing to choose.
     expect(screen.queryByLabelText(text.collection)).toBeNull();
     fireEvent.change(screen.getByLabelText(text.answer), {
@@ -69,7 +70,7 @@ describe("AddAnswer", () => {
     expect(saved).toHaveLength(1);
     const body = saved[0] as Record<string, string>;
     expect(body.kind).toBe("text");
-    expect(body.title).toBe("Which offices are there?");
+    expect(body.title).toBe("Hi Which offices are there?");
     expect(body.text).toBe("London and Dublin.");
     expect(body.externalId).toMatch(/^answer:[0-9a-f]{24}$/);
     fireEvent.click(screen.getByRole("button", { name: text.check }));

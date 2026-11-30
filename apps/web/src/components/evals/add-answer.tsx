@@ -26,13 +26,19 @@ function agentSlugs(agent: unknown): string[] {
   return Array.isArray(slugs) ? slugs.filter((item) => typeof item === "string") : [];
 }
 
-/** The question a case asks: its last message. */
+/**
+ * The question a case asks. A follow-up ("how long before someone answers") means nothing
+ * on its own, so every message of the conversation is kept; the person may shorten it.
+ */
 function caseQuestion(cases: unknown, caseId: string): string {
   const items = record(cases).items;
   const found = Array.isArray(items) ? items.map(record).find((row) => row.id === caseId) : null;
   const messages = record(found?.input).messages;
-  const last = Array.isArray(messages) ? messages.at(-1) : null;
-  return typeof last === "string" ? last : "";
+  if (!Array.isArray(messages)) return "";
+  return messages
+    .filter((item): item is string => typeof item === "string" && Boolean(item.trim()))
+    .map((item) => item.trim())
+    .join(" ");
 }
 
 /** The same question always names the same document, so a new answer replaces the old one. */
