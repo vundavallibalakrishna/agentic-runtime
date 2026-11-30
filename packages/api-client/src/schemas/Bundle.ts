@@ -334,6 +334,7 @@ export type Minscore = number | null;
 export type Candidatek = number | null;
 export type Maxperdocument = number;
 export type Contextchars = number | null;
+export type Wholepagepassages = number | null;
 export type Planqueries = boolean;
 export type Planneralias = string | null;
 /**
@@ -662,6 +663,7 @@ export interface KnowledgeSpec {
   candidateK?: Candidatek;
   maxPerDocument?: Maxperdocument;
   contextChars?: Contextchars;
+  wholePagePassages?: Wholepagepassages;
   planQueries?: Planqueries;
   plannerAlias?: Planneralias;
 }
@@ -1157,6 +1159,7 @@ export interface KnowledgeSpec1 {
   candidateK?: Candidatek;
   maxPerDocument?: Maxperdocument;
   contextChars?: Contextchars;
+  wholePagePassages?: Wholepagepassages;
   planQueries?: Planqueries;
   plannerAlias?: Planneralias;
 }

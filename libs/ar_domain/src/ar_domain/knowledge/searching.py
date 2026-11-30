@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -228,6 +229,97 @@ def _by_model(
         )
         groups.setdefault(key, []).append((target, row))
     return list(groups.values())
+
+
+@dataclass(frozen=True)
+class _Passage:
+    """A stored passage addressed the way a fused search row is."""
+
+    chunk_id: object
+    document_id: object
+    collection_id: object
+    score: object
+    similarity: object = None
+
+
+def whole_pages(
+    store: Any, hits: list[dict[str, object]], *, most_passages: int, room: int
+) -> list[dict[str, object]]:
+    """``hits`` with the rest of each short document added beside its passages, in order.
+
+    A passage cut from a short page often leaves out the line that answers: the price
+    under the heading, the second half of a list. When a chosen passage comes from a
+    document of at most ``most_passages`` passages, the document's other passages follow
+    it, in the document's order. At most ``room`` passages are added, to the documents
+    ranked first. Only documents the search already returned are read, so the access
+    checks the search made still hold. ``most_passages`` of 0 adds nothing.
+    """
+    if most_passages < 1 or room < 1 or not hits:
+        return hits
+    order: list[object] = []
+    for hit in hits:
+        if hit.get("document_id") not in order:
+            order.append(hit.get("document_id"))
+    passages = _passages_of(store, set(order), hits)
+    chosen = {hit.get("chunk_id") for hit in hits}
+    added: dict[object, list[dict[str, object]]] = {}
+    left = room
+    for document_id in order:
+        rows = passages.get(document_id, [])
+        missing = [row for row in rows if row["id"] not in chosen]
+        if not missing or len(rows) > most_passages or len(missing) > left:
+            continue
+        first = next(hit for hit in hits if hit.get("document_id") == document_id)
+        added[document_id] = [
+            {
+                **_hit(
+                    store,
+                    _Passage(
+                        row["id"], document_id, first.get("collection_id"), first.get("score")
+                    ),
+                ),
+                "whole_page": True,
+            }
+            for row in rows
+        ]
+        left -= len(missing)
+    if not added:
+        return hits
+    # A page's passages go, in its order, where its best passage was ranked. The chosen
+    # ones keep their own scores.
+    own = {hit.get("chunk_id"): hit for hit in hits}
+    whole = set(added)
+    result: list[dict[str, object]] = []
+    for hit in hits:
+        document_id = hit.get("document_id")
+        if document_id not in whole:
+            result.append(hit)
+        elif document_id in added:
+            result.extend(own.get(row["chunk_id"], row) for row in added.pop(document_id))
+    return result
+
+
+def _passages_of(
+    store: Any, documents: set[object], hits: list[dict[str, object]]
+) -> dict[object, list[dict[str, object]]]:
+    """Each document's passages in the index version its collection searches, in order."""
+    versions: dict[object, int] = {}
+    for hit in hits:
+        collection = store.knowledge_collections.get(hit.get("collection_id"))
+        if isinstance(collection, dict):
+            versions[hit.get("document_id")] = int(collection.get("index_version") or 1)
+    found: dict[object, list[dict[str, object]]] = {}
+    for row in store.document_chunks.values():
+        if not isinstance(row, dict):
+            continue
+        document_id = row.get("document_id")
+        if document_id in documents and int(row.get("index_version") or 1) == versions.get(
+            document_id
+        ):
+            found.setdefault(document_id, []).append(row)
+    for rows in found.values():
+        rows.sort(key=lambda row: int(str(row.get("ordinal") or 0)))
+    return found
 
 
 def _hit(store: Any, row: Any) -> dict[str, object]:

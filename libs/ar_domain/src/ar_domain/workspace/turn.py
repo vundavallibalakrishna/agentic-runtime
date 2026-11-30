@@ -155,7 +155,7 @@ async def _retrieve(
     from ar_domain.knowledge.threshold import retrieval_bar  # noqa: PLC0415
 
     actor = Actor(tenant, user, PERMISSION_KEYS)
-    from ar_domain.knowledge.room import agent_room  # noqa: PLC0415
+    from ar_domain.knowledge.room import agent_room, whole_page_passages  # noqa: PLC0415
 
     # What the agent leaves unset follows the context window of the model it answers with.
     room = agent_room(store, tenant, definition)
@@ -177,6 +177,7 @@ async def _retrieve(
             or room.context_chars,
             plan=_wants_plan(definition),
             planner_alias=_planner_alias(store, tenant, definition),
+            whole_page_passages=whole_page_passages(definition, room),
         )
     except (EmbeddingUnconfiguredError, EmbeddingFailedError) as exc:
         detail = str(exc.detail or exc)

@@ -616,6 +616,21 @@ def _retrieval_limits(store: Any, arguments: dict[str, object]) -> dict[str, int
     return limits
 
 
+def _with_whole_pages(
+    store: Any, arguments: dict[str, object], hits: list[object], top_k: int
+) -> list[object]:
+    """The hits with the rest of each short page added (``knowledge.room``)."""
+    from ar_domain.knowledge.room import agent_room, whole_page_passages  # noqa: PLC0415
+    from ar_domain.knowledge.searching import whole_pages  # noqa: PLC0415
+
+    definition = _definition(store, arguments)
+    room = agent_room(store, arguments.get("_tenant_id"), definition)
+    chosen = [hit for hit in hits if isinstance(hit, dict)]
+    return list(
+        whole_pages(store, chosen, most_passages=whole_page_passages(definition, room), room=top_k)
+    )
+
+
 def _whole(value: object) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
 
@@ -692,6 +707,8 @@ def _knowledge(store: Any, name: str, arguments: dict[str, object]) -> dict[str,
         return _error("validation_failed", str(exc))
     raw_hits = found.get("hits")
     hits: list[object] = raw_hits if isinstance(raw_hits, list) else []
+    hits = _with_whole_pages(store, arguments, hits, top_k)
+    found = {**found, "hits": hits}
     if not found.get("answerable"):
         return {
             "text": "No sufficiently relevant documents were found.",

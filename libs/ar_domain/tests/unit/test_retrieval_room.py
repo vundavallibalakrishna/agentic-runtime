@@ -27,10 +27,18 @@ def settings() -> Iterator[BaseServiceSettings]:
 
 def test_a_large_window_reads_much_more_than_a_small_one() -> None:
     assert room_for(1_048_576) == Room(
-        top_k=60, per_document=4, tool_result_tokens=32_000, context_chars=400_000
+        top_k=60,
+        per_document=4,
+        tool_result_tokens=48_000,
+        context_chars=400_000,
+        whole_page_passages=8,
     )
     assert room_for(128_000) == Room(
-        top_k=24, per_document=3, tool_result_tokens=12_000, context_chars=120_000
+        top_k=24,
+        per_document=3,
+        tool_result_tokens=12_000,
+        context_chars=120_000,
+        whole_page_passages=4,
     )
 
 

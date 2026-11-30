@@ -13,6 +13,7 @@ from ar_common.errors import UnavailableError, ValidationFailedError
 from ar_domain.agents.access import Actor
 from ar_domain.documents.judgement import judge_items
 from ar_domain.documents.library import DocumentLibrary
+from ar_domain.knowledge.room import room_for
 from ar_domain.loop.context import context_limits, fit_messages, has_shortened, read_part
 from ar_domain.research.handlers import dispatch_context
 from ar_domain.tools.agent_loop import _offer_retrieve
@@ -51,7 +52,9 @@ def _fit(text: str, tokens: int) -> tuple[str, dict[str, object]]:
 
 def test_a_tool_result_within_the_agents_setting_reaches_the_model_whole() -> None:
     text = "clause " * 500
-    shown, retained = _fit(text, context_limits({})["tool_result_max_tokens"].__int__())
+    # An agent that sets no limit gets what its model has room for; the smallest is 4,000.
+    assert context_limits({})["tool_result_max_tokens"] is None
+    shown, retained = _fit(text, room_for(None).tool_result_tokens)
     assert shown == text
     assert not retained.get("outputs")
 

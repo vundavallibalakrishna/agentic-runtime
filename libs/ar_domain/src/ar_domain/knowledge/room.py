@@ -7,6 +7,12 @@ tool result was cut in 88 of 100 website answers, and 54% of the expected facts 
 the model. With 60 results and 4 passages a page, 74% did, for about 18,000 tokens a
 search (OQ-219).
 
+A passage cut from a short page often leaves out the line that answers. On a large
+window, when a chosen passage comes from a page of at most 8 passages, the rest of that
+page is added in order, up to as many passages again as the search returned: facts
+reaching the model went from 68% to 75% with 2 passages a page (OQ-220). The tool
+result for a large window is 48,000 tokens so the added passages fit.
+
 Each limit now follows the context window of the model the agent answers with, unless
 the agent sets its own. A window that is not known keeps the install's settings
 (``AR_KNOWLEDGE_TOP_K``, ``AR_KNOWLEDGE_MAX_PASSAGES_PER_DOCUMENT``,
@@ -24,10 +30,10 @@ if TYPE_CHECKING:
     from typing import Any
 
 # (smallest window in tokens, results a search, passages a page, tool-result tokens,
-#  characters of passages placed in the prompt before a turn)
-_TIERS: tuple[tuple[int, int, int, int, int], ...] = (
-    (256_000, 60, 4, 32_000, 400_000),
-    (64_000, 24, 3, 12_000, 120_000),
+#  characters of passages placed in the prompt before a turn, largest page read whole)
+_TIERS: tuple[tuple[int, int, int, int, int, int], ...] = (
+    (256_000, 60, 4, 48_000, 400_000, 8),
+    (64_000, 24, 3, 12_000, 120_000, 4),
 )
 _SMALL_TOOL_RESULT_TOKENS = 4_000
 
@@ -40,6 +46,9 @@ class Room:
     per_document: int
     tool_result_tokens: int
     context_chars: int
+    # A chosen passage brings the rest of its document when the document has at most
+    # this many passages; 0 adds nothing.
+    whole_page_passages: int = 0
 
 
 def room_for(window: int | None) -> Room:
@@ -49,9 +58,9 @@ def room_for(window: int | None) -> Room:
     settings = get_settings()
     ceiling = int(settings.knowledge_search_max_hits)
     if isinstance(window, int) and not isinstance(window, bool):
-        for least, top_k, per_document, tool_tokens, chars in _TIERS:
+        for least, top_k, per_document, tool_tokens, chars, whole in _TIERS:
             if window >= least:
-                return Room(min(top_k, ceiling), per_document, tool_tokens, chars)
+                return Room(min(top_k, ceiling), per_document, tool_tokens, chars, whole)
     return Room(
         top_k=min(int(settings.knowledge_top_k), ceiling),
         per_document=int(settings.knowledge_max_passages_per_document),
@@ -84,3 +93,14 @@ def agent_room(store: Any, tenant_id: object, definition: dict[str, object] | No
     model = definition.get("model") if isinstance(definition, dict) else None
     alias = str(model.get("alias") or "") if isinstance(model, dict) else ""
     return room_for(alias_window(store, tenant_id, alias))
+
+
+def whole_page_passages(definition: dict[str, object] | None, room: Room) -> int:
+    """The agent's ``knowledge.wholePagePassages`` (0 turns it off), else the room's."""
+    knowledge = definition.get("knowledge") if isinstance(definition, dict) else None
+    if isinstance(knowledge, dict):
+        for name in ("whole_page_passages", "wholePagePassages"):
+            raw = knowledge.get(name)
+            if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 0:
+                return raw
+    return room.whole_page_passages
