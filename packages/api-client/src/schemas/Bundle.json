@@ -158,7 +158,8 @@
             "jsonSchema": {},
             "followups": false,
             "followupCount": 3,
-            "maxWords": null
+            "maxWords": null,
+            "answerRules": []
           }
         },
         "assurance": {
@@ -1220,6 +1221,16 @@
           ],
           "default": null,
           "title": "Maxwords"
+        },
+        "answerRules": {
+          "items": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Answerrules",
+          "type": "array"
         }
       },
       "title": "OutputSpec",

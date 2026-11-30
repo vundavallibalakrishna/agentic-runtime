@@ -118,6 +118,7 @@ spec:
     followups: false            # ask for short next prompts after an answer
     followupCount: 3
     maxWords: null              # longest answer in words (10 to 5000); null = no limit
+    answerRules: []             # up to 10 short rules (300 chars each) read last, before the conversation
   safety:
     piiMasking: false          # mask PII in prompts sent to the model (Presidio)
     injectionClassifier: true  # flag suspicious tool output (fast model)
@@ -166,6 +167,7 @@ spec:
 | `context.compaction_threshold` | number | 0.4..0.9 |
 | `output.citations` | enum | `required` forces the model to cite or say it found nothing |
 | `output.maxWords` | int or null | The longest answer, in words (10 to 5000). The runtime adds the rule as the last block of the system prompt, after any knowledge passages and right before the person's message (`workspace.turn.length_rule`); a rule at the top of a long prompt was ignored. The rule tells the model to cover every part the question asks for, compressing the wording rather than dropping a part, and to say explicitly what was left out. Unless `model.params.maxOutputTokens` is set, the model's output is capped at four tokens a word (at least 256), far above a kept limit, so only an answer that ignores it is cut. Set on the agent's Configure tab as "Longest answer, in words". |
+| `output.answerRules` | list of string | Up to 10 short rules (1 to 300 characters each), default none. The runtime repeats them as the last block of the system prompt, after any knowledge passages and before the length rule (`workspace.turn.closing_rules`), under "Before you answer, keep to these rules:". Rules stated only at the top of long instructions were followed far less often by a small model (OQ-218). |
 
 Resolution at **publish**: `tools[].version` ranges are resolved to concrete `tool_server_versions` ids and every included tool to a `tool_versions.id`; these resolved ids are written to `agent_version_bindings` and into `definition.resolved` (read-only block added by the server):
 
@@ -486,6 +488,7 @@ A new agent, routine, policy, or skill is valid with the defaults below. The UI 
 | `model.degradeToFast` | `true` |
 | `output.citations` | `preferred` |
 | `output.maxWords` | none |
+| `output.answerRules` | none |
 | `output.grounding` | `off` |
 | `assurance.recordMode` | `off` |
 | `memory.enabled` | `false` |

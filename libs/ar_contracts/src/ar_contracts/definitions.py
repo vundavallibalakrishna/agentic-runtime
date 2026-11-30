@@ -162,6 +162,11 @@ class OutputSpec(_Model):
     followup_count: int = Field(default=3, ge=1, le=6)
     # The longest answer, in words. None leaves the length to the instructions.
     max_words: int | None = Field(default=None, ge=10, le=5000)
+    # A few short rules the model reads last, right before the conversation. A rule at the
+    # top of long instructions is followed less often, most of all by a small model.
+    answer_rules: list[Annotated[str, Field(min_length=1, max_length=300)]] = Field(
+        default_factory=list, max_length=10
+    )
 
 
 class AssuranceSpec(_Model):
