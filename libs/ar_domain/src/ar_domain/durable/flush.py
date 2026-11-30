@@ -1068,6 +1068,16 @@ async def _tool_versions(session: AsyncSession, rows: list[dict[str, Any]]) -> N
             input_schema = EXCLUDED.input_schema,
             annotations = EXCLUDED.annotations,
             risk_class = EXCLUDED.risk_class
+        -- A version of an approved server cannot change (forbid_approved_tool_version_change).
+        -- A built-in tool's loaded row carries this release's text (refresh_builtins), which
+        -- is never written back; when anything else marked the row changed, writing the whole
+        -- row was refused and every later save of the process failed. Such a row is not
+        -- updated.
+        WHERE NOT EXISTS (
+            SELECT 1 FROM tool_server_versions AS parent
+            WHERE parent.id = tool_versions.tool_server_version_id
+              AND parent.review_status = 'approved'
+        )
     """
     for row in rows:
         version_id = as_uuid(row.get("id"))
