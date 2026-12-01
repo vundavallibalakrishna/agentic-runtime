@@ -25,6 +25,7 @@ class EvalRunBody:
         baseline_eval_run_id (None | Unset | UUID):
         tags (list[str] | None | Unset):
         agent_id (None | Unset | UUID):
+        case_ids (list[UUID] | None | Unset):
     """
 
     agent_version_ref: str | Unset = "published"
@@ -32,6 +33,7 @@ class EvalRunBody:
     baseline_eval_run_id: None | Unset | UUID = UNSET
     tags: list[str] | None | Unset = UNSET
     agent_id: None | Unset | UUID = UNSET
+    case_ids: list[UUID] | None | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         agent_version_ref = self.agent_version_ref
@@ -67,6 +69,18 @@ class EvalRunBody:
         else:
             agent_id = self.agent_id
 
+        case_ids: list[str] | None | Unset
+        if isinstance(self.case_ids, Unset):
+            case_ids = UNSET
+        elif isinstance(self.case_ids, list):
+            case_ids = []
+            for case_ids_type_0_item_data in self.case_ids:
+                case_ids_type_0_item = str(case_ids_type_0_item_data)
+                case_ids.append(case_ids_type_0_item)
+
+        else:
+            case_ids = self.case_ids
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update({})
@@ -80,6 +94,8 @@ class EvalRunBody:
             field_dict["tags"] = tags
         if agent_id is not UNSET:
             field_dict["agentId"] = agent_id
+        if case_ids is not UNSET:
+            field_dict["caseIds"] = case_ids
 
         return field_dict
 
@@ -148,12 +164,35 @@ class EvalRunBody:
 
         agent_id = _parse_agent_id(d.pop("agentId", UNSET))
 
+        def _parse_case_ids(data: object) -> list[UUID] | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, list):
+                    raise TypeError()
+                case_ids_type_0 = []
+                _case_ids_type_0 = data
+                for case_ids_type_0_item_data in _case_ids_type_0:
+                    case_ids_type_0_item = UUID(case_ids_type_0_item_data)
+
+                    case_ids_type_0.append(case_ids_type_0_item)
+
+                return case_ids_type_0
+            except TypeError, ValueError, AttributeError, KeyError:
+                pass
+            return cast(list[UUID] | None | Unset, data)
+
+        case_ids = _parse_case_ids(d.pop("caseIds", UNSET))
+
         eval_run_body = cls(
             agent_version_ref=agent_version_ref,
             model_alias_override=model_alias_override,
             baseline_eval_run_id=baseline_eval_run_id,
             tags=tags,
             agent_id=agent_id,
+            case_ids=case_ids,
         )
 
         return eval_run_body

@@ -519,9 +519,13 @@ def _cases(store: Any, eval_run: dict[str, object]) -> list[dict[str, object]]:
     suite_id = eval_run.get("suite_id")
     tags = eval_run.get("tags")
     wanted = {str(tag) for tag in tags} if isinstance(tags, list) else set()
+    named = eval_run.get("case_ids")
+    only = {str(item) for item in named} if isinstance(named, list | tuple) else set()
     found: list[dict[str, object]] = []
     for case in store.eval_cases.values():
         if not isinstance(case, dict) or case.get("suite_id") != suite_id:
+            continue
+        if only and str(case.get("id")) not in only:
             continue
         case_tags = case.get("tags")
         names = {str(tag) for tag in case_tags} if isinstance(case_tags, list) else set()

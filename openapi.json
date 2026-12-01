@@ -23189,6 +23189,21 @@
               }
             ],
             "title": "Agentid"
+          },
+          "caseIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caseids"
           }
         },
         "additionalProperties": false,

@@ -2225,7 +2225,23 @@
     "agentModel": "The agent's own model",
     "runStarted": "The run has started. A large suite takes a while; this page shows the results when it ends.",
     "importCasesFor": "Import cases into {name}",
-    "importing": "Importing cases."
+    "importing": "Importing cases.",
+    "addAnswer": {
+      "open": "Add an answer",
+      "hint": "Write the answer the agent should have given. It is saved to the agent's knowledge base and used from the next question on.",
+      "loading": "Loading the question…",
+      "noKnowledge": "This agent reads no knowledge base, so an answer cannot be added here. Give it a knowledge base first.",
+      "question": "Question",
+      "answer": "Answer",
+      "collection": "Knowledge base",
+      "save": "Save answer",
+      "cancel": "Cancel",
+      "saved": "Saved. The agent will use this answer from now on.",
+      "check": "Check again",
+      "loadError": "The question could not be loaded. Try again.",
+      "saveError": "The answer could not be saved. Try again.",
+      "checkError": "The question could not be checked again. Try again."
+    }
   },
   "channels": {
     "title": "Channels",
