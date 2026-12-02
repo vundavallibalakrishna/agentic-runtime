@@ -102,3 +102,43 @@ def test_the_limit_follows_the_window_unless_the_agent_sets_one() -> None:
     assert whole_page_passages({}, room) == 8
     assert whole_page_passages({"knowledge": {"wholePagePassages": 0}}, room) == 0
     assert whole_page_passages({"knowledge": {"wholePagePassages": 3}}, room) == 3
+
+
+def test_a_long_document_brings_its_first_passages_just_before_its_best_passage() -> None:
+    """A long report names its publisher, authors and disclaimer on its first pages."""
+    store = _Store()
+    short, short_ids = store.page(2)
+    report, report_ids = store.page(30)
+    hits = [store.hit(short, short_ids[0], 0.9), store.hit(report, report_ids[20], 0.8)]
+    hits.append(store.hit(report, report_ids[1], 0.4))
+    got = whole_pages(store, hits, most_passages=8, room=60, front=3)
+    # The short page is whole; the report's first passages, less the one already chosen,
+    # come before its best passage, which keeps its own place and score.
+    assert [hit["chunk_id"] for hit in got] == [
+        *short_ids,
+        report_ids[0],
+        report_ids[2],
+        report_ids[20],
+        report_ids[1],
+    ]
+    assert got[2]["front_page"] is True
+    assert got[4] is hits[1]
+
+
+def test_the_first_passages_stop_at_the_room_and_off_adds_none() -> None:
+    store = _Store()
+    report, report_ids = store.page(30)
+    hits = [store.hit(report, report_ids[20], 0.8)]
+    got = whole_pages(store, hits, most_passages=0, room=2, front=5)
+    assert [hit["chunk_id"] for hit in got] == [report_ids[0], report_ids[1], report_ids[20]]
+    assert whole_pages(store, hits, most_passages=8, room=60, front=0) == hits
+
+
+def test_the_first_passages_follow_the_window_and_the_agent_may_set_them() -> None:
+    from ar_domain.knowledge.room import front_passages
+
+    assert room_for(400_000).front_passages == 20
+    assert room_for(100_000).front_passages == 6
+    assert room_for(None).front_passages == 0
+    assert front_passages({"knowledge": {"frontPassages": 0}}, room_for(400_000)) == 0
+    assert front_passages({"knowledge": {"front_passages": 9}}, room_for(None)) == 9

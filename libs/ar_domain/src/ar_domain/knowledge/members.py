@@ -215,6 +215,8 @@ async def retrieve(
     plan: bool = False,
     planner_alias: str | None = None,
     whole_page_passages: int = 0,
+    front_passages: int = 0,
+    pinned_documents: list[str] | None = None,
 ) -> dict[str, object]:
     """Hybrid search trimmed to the prompt budget. The trace lists every chunk used.
 
@@ -222,10 +224,16 @@ async def retrieve(
     When none do, ``answer`` says the library does not contain the answer.
     ``earlier`` is what the person said before in this conversation, each searched
     as well, so a follow-up finds what it refers to. A chosen passage from a document of
-    at most ``whole_page_passages`` passages brings the rest of that document.
+    at most ``whole_page_passages`` passages brings the rest of that document, and one from a
+    longer document brings its first ``front_passages`` passages.
+    ``pinned_documents`` are read whole with every question, after the search's passages.
     """
     from ar_domain.knowledge.retrieval import diversify, max_per_document  # noqa: PLC0415
-    from ar_domain.knowledge.searching import search_async, whole_pages  # noqa: PLC0415
+    from ar_domain.knowledge.searching import (  # noqa: PLC0415
+        pinned_pages,
+        search_async,
+        whole_pages,
+    )
     from ar_domain.knowledge.threshold import LIBRARY_MISS, clears  # noqa: PLC0415
 
     queries = message_queries(query)
@@ -281,7 +289,9 @@ async def retrieve(
         [hit for hit in fused if clears(hit, min_score)],
         most_passages=whole_page_passages,
         room=len(fused),
+        front=front_passages,
     )
+    hits = pinned_pages(store, actor, list(collection_ids), pinned_documents or [], hits)
     budget = _context_budget(context_chars)
     kept: list[dict[str, object]] = []
     used = 0

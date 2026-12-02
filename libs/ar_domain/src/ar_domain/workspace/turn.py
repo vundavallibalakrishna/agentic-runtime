@@ -155,7 +155,11 @@ async def _retrieve(
     from ar_domain.knowledge.threshold import retrieval_bar  # noqa: PLC0415
 
     actor = Actor(tenant, user, PERMISSION_KEYS)
-    from ar_domain.knowledge.room import agent_room, whole_page_passages  # noqa: PLC0415
+    from ar_domain.knowledge.room import (  # noqa: PLC0415
+        agent_room,
+        front_passages,
+        whole_page_passages,
+    )
 
     # What the agent leaves unset follows the context window of the model it answers with.
     room = agent_room(store, tenant, definition)
@@ -178,6 +182,8 @@ async def _retrieve(
             plan=_wants_plan(definition),
             planner_alias=_planner_alias(store, tenant, definition),
             whole_page_passages=whole_page_passages(definition, room),
+            front_passages=front_passages(definition, room),
+            pinned_documents=_pinned_documents(definition),
         )
     except (EmbeddingUnconfiguredError, EmbeddingFailedError) as exc:
         detail = str(exc.detail or exc)
@@ -377,6 +383,17 @@ def _optional_int(definition: dict[str, object], *names: str) -> int | None:
         if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
             return raw
     return None
+
+
+def _pinned_documents(definition: dict[str, object]) -> list[str]:
+    """The documents the agent reads with every question (``knowledge.pinnedDocuments``)."""
+    knowledge = definition.get("knowledge")
+    if not isinstance(knowledge, dict):
+        return []
+    raw = knowledge.get("pinned_documents", knowledge.get("pinnedDocuments"))
+    if not isinstance(raw, list):
+        return []
+    return [str(item).strip() for item in raw if isinstance(item, str) and item.strip()]
 
 
 def _collection_slugs(definition: dict[str, object]) -> set[str]:

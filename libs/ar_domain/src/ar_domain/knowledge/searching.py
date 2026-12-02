@@ -243,60 +243,152 @@ class _Passage:
 
 
 def whole_pages(
-    store: Any, hits: list[dict[str, object]], *, most_passages: int, room: int
+    store: Any,
+    hits: list[dict[str, object]],
+    *,
+    most_passages: int,
+    room: int,
+    front: int = 0,
 ) -> list[dict[str, object]]:
-    """``hits`` with the rest of each short document added beside its passages, in order.
+    """``hits`` with the rest of each short document, or the start of each long one, added.
 
     A passage cut from a short page often leaves out the line that answers: the price
     under the heading, the second half of a list. When a chosen passage comes from a
     document of at most ``most_passages`` passages, the document's other passages follow
-    it, in the document's order. At most ``room`` passages are added, to the documents
-    ranked first. Only documents the search already returned are read, so the access
-    checks the search made still hold. ``most_passages`` of 0 adds nothing.
+    it, in the document's order, where its best passage ranked. A longer document says
+    what it is, who wrote it and what it does not claim on its first pages: its first
+    ``front`` passages come in order just before its best passage. At most ``room``
+    passages are added, to the documents ranked first. Only documents the search already
+    returned are read, so the access checks the search made still hold. ``most_passages``
+    and ``front`` of 0 add nothing.
     """
-    if most_passages < 1 or room < 1 or not hits:
+    if (most_passages < 1 and front < 1) or room < 1 or not hits:
         return hits
+    whole, lead = _additions(store, hits, most_passages=most_passages, room=room, front=front)
+    if not whole and not lead:
+        return hits
+    # A short page's passages go, in its order, where its best passage was ranked; a long
+    # document's first passages go just before its best passage. Chosen passages keep
+    # their own scores.
+    own = {hit.get("chunk_id"): hit for hit in hits}
+    read_whole = set(whole)
+    result: list[dict[str, object]] = []
+    for hit in hits:
+        document_id = hit.get("document_id")
+        if document_id in lead:
+            result.extend(lead.pop(document_id))
+        if document_id not in read_whole:
+            result.append(hit)
+        elif document_id in whole:
+            result.extend(own.get(row["chunk_id"], row) for row in whole.pop(document_id))
+    return result
+
+
+def _additions(
+    store: Any, hits: list[dict[str, object]], *, most_passages: int, room: int, front: int
+) -> tuple[dict[object, list[dict[str, object]]], dict[object, list[dict[str, object]]]]:
+    """The short documents read whole and the long documents' first passages, by document."""
     order: list[object] = []
     for hit in hits:
         if hit.get("document_id") not in order:
             order.append(hit.get("document_id"))
     passages = _passages_of(store, set(order), hits)
     chosen = {hit.get("chunk_id") for hit in hits}
-    added: dict[object, list[dict[str, object]]] = {}
+    whole: dict[object, list[dict[str, object]]] = {}
+    lead: dict[object, list[dict[str, object]]] = {}
     left = room
     for document_id in order:
         rows = passages.get(document_id, [])
-        missing = [row for row in rows if row["id"] not in chosen]
-        if not missing or len(rows) > most_passages or len(missing) > left:
-            continue
         first = next(hit for hit in hits if hit.get("document_id") == document_id)
-        added[document_id] = [
-            {
-                **_hit(
-                    store,
-                    _Passage(
-                        row["id"], document_id, first.get("collection_id"), first.get("score")
-                    ),
-                ),
-                "whole_page": True,
-            }
-            for row in rows
-        ]
-        left -= len(missing)
-    if not added:
+        if len(rows) <= most_passages:
+            missing = [row for row in rows if row["id"] not in chosen]
+            if not missing or len(missing) > left:
+                continue
+            whole[document_id] = [_added(store, first, row, "whole_page") for row in rows]
+            left -= len(missing)
+        elif front > 0:
+            opening = [row for row in rows[:front] if row["id"] not in chosen][:left]
+            if opening:
+                lead[document_id] = [_added(store, first, row, "front_page") for row in opening]
+                left -= len(opening)
+    return whole, lead
+
+
+def _added(
+    store: Any, first: dict[str, object], row: dict[str, object], mark: str
+) -> dict[str, object]:
+    """A passage added beside ``first``, the document's best hit, marked with ``mark``."""
+    passage = _Passage(
+        row["id"], first.get("document_id"), first.get("collection_id"), first.get("score")
+    )
+    return {**_hit(store, passage), mark: True}
+
+
+def pinned_pages(
+    store: Any,
+    actor: Any,
+    collection_ids: list[object],
+    names: list[str],
+    hits: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    """``hits`` followed by every passage of the documents an agent always reads.
+
+    ``names`` are document ids or addresses (``knowledge.pinnedDocuments``). Only documents
+    in ``collection_ids`` that ``actor`` may read are added, each whole and in its own
+    order, in the order named; passages already in ``hits`` are not repeated.
+    """
+    wanted = [name.strip() for name in names if name.strip()]
+    if not wanted:
         return hits
-    # A page's passages go, in its order, where its best passage was ranked. The chosen
-    # ones keep their own scores.
-    own = {hit.get("chunk_id"): hit for hit in hits}
-    whole = set(added)
-    result: list[dict[str, object]] = []
-    for hit in hits:
-        document_id = hit.get("document_id")
-        if document_id not in whole:
-            result.append(hit)
-        elif document_id in added:
-            result.extend(own.get(row["chunk_id"], row) for row in added.pop(document_id))
-    return result
+    collections = [
+        row
+        for row in (store.knowledge_collections.get(item) for item in collection_ids)
+        if isinstance(row, dict)
+    ]
+    inside = {row.get("id") for row in collections}
+    found: dict[str, dict[str, object]] = {}
+    for document in store.knowledge_documents.values():
+        if not isinstance(document, dict) or document.get("collection_id") not in inside:
+            continue
+        for key in (str(document.get("id") or ""), _address(str(document.get("uri") or ""))):
+            if key:
+                found.setdefault(key, document)
+    documents: list[dict[str, object]] = []
+    for name in wanted:
+        document = found.get(name) or found.get(_address(name))
+        if document is not None and document not in documents:
+            documents.append(document)
+    leads = _late(
+        store,
+        actor,
+        [
+            {"document_id": row.get("id"), "collection_id": row.get("collection_id")}
+            for row in documents
+        ],
+        collections,
+    )
+    if not leads:
+        return hits
+    passages = _passages_of(store, {lead.get("document_id") for lead in leads}, leads)
+    chosen = {hit.get("chunk_id") for hit in hits}
+    added: list[dict[str, object]] = []
+    for lead in leads:
+        for row in passages.get(lead.get("document_id"), []):
+            if row["id"] in chosen:
+                continue
+            passage = _Passage(row["id"], lead.get("document_id"), lead.get("collection_id"), 0.0)
+            added.append({**_hit(store, passage), "pinned": True})
+    return [*hits, *added]
+
+
+def _address(uri: str) -> str:
+    """A document address compared without its scheme, ``www.`` or a closing slash."""
+    text = uri.strip().lower()
+    for prefix in ("https://", "http://"):
+        if text.startswith(prefix):
+            text = text[len(prefix) :]
+    text = text.removeprefix("www.")
+    return text.rstrip("/")
 
 
 def _passages_of(

@@ -99,6 +99,15 @@ class KnowledgeSpec(_Model):
     # rest of the document is added in order. 0 turns it off. Unset follows the
     # context window of the agent's model (8 on a large window, 4 on a medium one).
     whole_page_passages: int | None = Field(default=None, ge=0, le=50)
+    # A chosen passage of a document longer than that brings the document's first this
+    # many passages: its title page, contents, authors and disclaimers. 0 turns it off.
+    # Unset follows the context window (20 on a large window, 6 on a medium one).
+    front_passages: int | None = Field(default=None, ge=0, le=50)
+    # Documents read with every question, whatever the search finds: each a document id
+    # or address (URI) in the agent's collections, such as a short home or overview page.
+    # They follow the search's passages, each whole and in its own order, and only when
+    # the person may read them.
+    pinned_documents: list[str] = Field(default_factory=list, max_length=10)
     # One short model call rewrites the question into a few search queries before
     # the passages are fetched. Off skips that call. On by default for an agent
     # that names collections; an agent with no library never plans.
