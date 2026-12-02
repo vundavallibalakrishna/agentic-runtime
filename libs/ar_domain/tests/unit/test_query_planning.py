@@ -69,3 +69,45 @@ async def test_a_reply_that_is_not_queries_leaves_the_question_alone() -> None:
     assert await plan_search_queries(store, tenant, "fast", "When is the desk open?") is None
     quiet = _Store("{}", connected=False)
     assert await plan_search_queries(quiet, tenant, "fast", "When is the desk open?") is None
+
+
+def test_a_search_the_model_asks_for_is_run_as_written_without_a_planning_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only the visitor's question is planned. The model's own query is already a query."""
+    from ar_domain.tools import handlers
+
+    store = _Store('{"queries": ["rewritten one", "rewritten two"]}')
+    store.versions = {  # type: ignore[attr-defined]
+        "v1": {"definition": {"knowledge": {"collections": ["site"], "planQueries": True}}}
+    }
+    store.knowledge_documents = {}  # type: ignore[attr-defined]
+    site = uuid.uuid4()
+    sent: list[dict[str, object]] = []
+
+    class _Book:
+        def __init__(self, store: object) -> None:
+            del store
+
+        def list_collections(self, actor: object) -> list[dict[str, object]]:
+            del actor
+            return [{"id": site, "slug": "site", "name": "Site"}]
+
+        def search(self, actor: object, body: dict[str, object]) -> dict[str, object]:
+            del actor
+            sent.append(body)
+            return {"hits": [], "answerable": False}
+
+    monkeypatch.setattr("ar_domain.knowledge.book.KnowledgeBook", _Book)
+    handlers._knowledge(
+        store,
+        "search",
+        {
+            "query": "Cura Continuity partner",
+            "_tenant_id": uuid.uuid4(),
+            "_user_id": uuid.uuid4(),
+            "_agent_version_id": "v1",
+        },
+    )
+    assert [body["query"] for body in sent] == ["Cura Continuity partner"]
+    assert store.aliases == []

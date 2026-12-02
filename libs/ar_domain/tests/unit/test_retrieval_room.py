@@ -32,6 +32,7 @@ def test_a_large_window_reads_much_more_than_a_small_one() -> None:
         tool_result_tokens=48_000,
         context_chars=400_000,
         whole_page_passages=8,
+        front_passages=20,
     )
     assert room_for(128_000) == Room(
         top_k=24,
@@ -39,6 +40,7 @@ def test_a_large_window_reads_much_more_than_a_small_one() -> None:
         tool_result_tokens=12_000,
         context_chars=120_000,
         whole_page_passages=4,
+        front_passages=6,
     )
 
 

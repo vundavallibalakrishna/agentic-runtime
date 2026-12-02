@@ -30,10 +30,11 @@ if TYPE_CHECKING:
     from typing import Any
 
 # (smallest window in tokens, results a search, passages a page, tool-result tokens,
-#  characters of passages placed in the prompt before a turn, largest page read whole)
-_TIERS: tuple[tuple[int, int, int, int, int, int], ...] = (
-    (256_000, 60, 4, 48_000, 400_000, 8),
-    (64_000, 24, 3, 12_000, 120_000, 4),
+#  characters of passages placed in the prompt before a turn, largest page read whole,
+#  first passages of a longer document read with it)
+_TIERS: tuple[tuple[int, int, int, int, int, int, int], ...] = (
+    (256_000, 60, 4, 48_000, 400_000, 8, 20),
+    (64_000, 24, 3, 12_000, 120_000, 4, 6),
 )
 _SMALL_TOOL_RESULT_TOKENS = 4_000
 
@@ -49,6 +50,9 @@ class Room:
     # A chosen passage brings the rest of its document when the document has at most
     # this many passages; 0 adds nothing.
     whole_page_passages: int = 0
+    # A chosen passage of a longer document brings that document's first passages (its
+    # title page, contents, authors and disclaimers); 0 adds nothing.
+    front_passages: int = 0
 
 
 def room_for(window: int | None) -> Room:
@@ -58,9 +62,9 @@ def room_for(window: int | None) -> Room:
     settings = get_settings()
     ceiling = int(settings.knowledge_search_max_hits)
     if isinstance(window, int) and not isinstance(window, bool):
-        for least, top_k, per_document, tool_tokens, chars, whole in _TIERS:
+        for least, top_k, per_document, tool_tokens, chars, whole, front in _TIERS:
             if window >= least:
-                return Room(min(top_k, ceiling), per_document, tool_tokens, chars, whole)
+                return Room(min(top_k, ceiling), per_document, tool_tokens, chars, whole, front)
     return Room(
         top_k=min(int(settings.knowledge_top_k), ceiling),
         per_document=int(settings.knowledge_max_passages_per_document),
@@ -104,3 +108,14 @@ def whole_page_passages(definition: dict[str, object] | None, room: Room) -> int
             if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 0:
                 return raw
     return room.whole_page_passages
+
+
+def front_passages(definition: dict[str, object] | None, room: Room) -> int:
+    """The agent's ``knowledge.frontPassages`` (0 turns it off), else the room's."""
+    knowledge = definition.get("knowledge") if isinstance(definition, dict) else None
+    if isinstance(knowledge, dict):
+        for name in ("front_passages", "frontPassages"):
+            raw = knowledge.get(name)
+            if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 0:
+                return raw
+    return room.front_passages
