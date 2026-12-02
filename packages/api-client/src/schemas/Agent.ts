@@ -325,6 +325,22 @@ export type Candidatek = number | null;
 export type Maxperdocument = number | null;
 export type Contextchars = number | null;
 export type Wholepagepassages = number | null;
+export type Frontpassages = number | null;
+/**
+ * @maxItems 10
+ */
+export type Pinneddocuments =
+  | []
+  | [string]
+  | [string, string]
+  | [string, string, string]
+  | [string, string, string, string]
+  | [string, string, string, string, string]
+  | [string, string, string, string, string, string]
+  | [string, string, string, string, string, string, string]
+  | [string, string, string, string, string, string, string, string]
+  | [string, string, string, string, string, string, string, string, string]
+  | [string, string, string, string, string, string, string, string, string, string];
 export type Planqueries = boolean;
 export type Planneralias = string | null;
 /**
@@ -501,6 +517,8 @@ export interface KnowledgeSpec {
   maxPerDocument?: Maxperdocument;
   contextChars?: Contextchars;
   wholePagePassages?: Wholepagepassages;
+  frontPassages?: Frontpassages;
+  pinnedDocuments?: Pinneddocuments;
   planQueries?: Planqueries;
   plannerAlias?: Planneralias;
 }
@@ -673,6 +691,8 @@ export interface KnowledgeSpec1 {
   maxPerDocument?: Maxperdocument;
   contextChars?: Contextchars;
   wholePagePassages?: Wholepagepassages;
+  frontPassages?: Frontpassages;
+  pinnedDocuments?: Pinneddocuments;
   planQueries?: Planqueries;
   plannerAlias?: Planneralias;
 }

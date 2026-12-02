@@ -247,6 +247,28 @@
           "default": null,
           "title": "Wholepagepassages"
         },
+        "frontPassages": {
+          "anyOf": [
+            {
+              "maximum": 50,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frontpassages"
+        },
+        "pinnedDocuments": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Pinneddocuments",
+          "type": "array"
+        },
         "planQueries": {
           "default": true,
           "title": "Planqueries",
@@ -942,6 +964,8 @@
         "maxPerDocument": null,
         "contextChars": null,
         "wholePagePassages": null,
+        "frontPassages": null,
+        "pinnedDocuments": [],
         "planQueries": true,
         "plannerAlias": null
       }
