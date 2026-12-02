@@ -77,7 +77,7 @@
             "contextTurns": 2,
             "minScore": null,
             "candidateK": null,
-            "maxPerDocument": 2,
+            "maxPerDocument": null,
             "contextChars": null,
             "wholePagePassages": null,
             "planQueries": true,
@@ -809,11 +809,18 @@
           "title": "Candidatek"
         },
         "maxPerDocument": {
-          "default": 2,
-          "maximum": 20,
-          "minimum": 1,
-          "title": "Maxperdocument",
-          "type": "integer"
+          "anyOf": [
+            {
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Maxperdocument"
         },
         "contextChars": {
           "anyOf": [

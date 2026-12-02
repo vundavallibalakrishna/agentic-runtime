@@ -78,3 +78,26 @@ def test_an_agent_gets_the_room_of_the_model_it_answers_with() -> None:
     assert alias_window(_Store("big"), tenant, "inkling") is None
     assert agent_room(store, tenant, {"model": {"alias": "inkling"}}).top_k == 60
     assert agent_room(store, tenant, {}).tool_result_tokens == 4_000
+
+
+def test_a_saved_agent_that_sets_no_page_share_gets_its_models() -> None:
+    from ar_contracts.definitions import KnowledgeSpec
+    from ar_domain.tools.handlers import _retrieval_limits
+
+    # The contract's default of 2 was saved into every agent, so the window never decided it.
+    knowledge = KnowledgeSpec(collections=["site"]).model_dump(by_alias=True)
+    assert knowledge["maxPerDocument"] is None
+    store = _Store(1_048_576)
+    store.versions = {  # type: ignore[attr-defined]
+        "v1": {"definition": {"model": {"alias": "inkling"}, "knowledge": knowledge}}
+    }
+    tenant = uuid.uuid4()
+    limits = _retrieval_limits(store, {"_agent_version_id": "v1", "_tenant_id": tenant})
+    assert limits["max_per_document"] == 4
+    store.versions["v1"]["definition"]["knowledge"]["maxPerDocument"] = 2  # type: ignore[attr-defined]
+    assert (
+        _retrieval_limits(store, {"_agent_version_id": "v1", "_tenant_id": tenant})[
+            "max_per_document"
+        ]
+        == 2
+    )

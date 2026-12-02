@@ -88,8 +88,10 @@ class KnowledgeSpec(_Model):
     # Passages fetched before fusion and the per-document cap. Unset uses
     # ``AR_KNOWLEDGE_CANDIDATE_K`` (60).
     candidate_k: int | None = Field(default=None, ge=1, le=200)
-    # At most this many of the selected passages may come from one document.
-    max_per_document: int = Field(default=2, ge=1, le=20)
+    # At most this many of the selected passages may come from one document. Unset
+    # follows the context window of the agent's model (``knowledge.room``); a default of
+    # 2 here was saved into every agent, so the window never decided it (OQ-222).
+    max_per_document: int | None = Field(default=None, ge=1, le=20)
     # Characters of passage text placed in the prompt. Unset uses
     # ``AR_DOCUMENT_RETRIEVAL_BUDGET`` (30000).
     context_chars: int | None = Field(default=None, ge=500, le=200_000)
