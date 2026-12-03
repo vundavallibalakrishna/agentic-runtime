@@ -127,6 +127,110 @@ async def test_bootstrap_creates_the_tenant_its_admin_and_two_agents(migrated: s
     dispose_engines()
 
 
+async def test_bootstrap_connects_the_model_the_install_names_and_keeps_a_changed_password(
+    migrated: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With a model endpoint in the environment the tenant can chat at first sign-in."""
+    import base64
+
+    from ar_common.settings import BaseServiceSettings, set_settings
+    from ar_domain.bootstrap import bootstrap
+    from ar_domain.db.engine import dispose_engines, get_engine
+    from ar_domain.identity.passwords import verify_password
+
+    key = base64.b64encode(b"k" * 32).decode()
+    first, later = "first-one", "another-one"
+    monkeypatch.setenv("AR_DATABASE_URL", migrated)
+    monkeypatch.setenv("AR_PG_HOST_PORT", str(make_url(migrated).port or 5432))
+    monkeypatch.setenv("AR_DB_ENCRYPTION_KEYS", f'{{"k1": "{key}"}}')
+    monkeypatch.setenv("AR_DB_ENCRYPTION_ACTIVE_KEY", "k1")
+    monkeypatch.setenv("AR_BOOTSTRAP_MODEL_BASE_URL", "https://models.example.com/v1")
+    monkeypatch.setenv("AR_BOOTSTRAP_MODEL_API_KEY", "not-a-real-key")
+    monkeypatch.setenv("AR_BOOTSTRAP_MODEL_CHAT", "vendor/chat-large")
+    monkeypatch.setenv("AR_BOOTSTRAP_MODEL_EMBED", "vendor/embed-small")
+    monkeypatch.setenv("AR_BOOTSTRAP_MODEL_EMBED_DIMENSIONS", "1024")
+    set_settings(BaseServiceSettings(_env_file=None))
+    engine = get_engine(migrated)
+    try:
+        await bootstrap(
+            slug="beta", name="Beta", admin_email="bo@beta.example", admin_password=first
+        )
+        # A second run, as a redeploy makes, with a different password in the environment.
+        await bootstrap(
+            slug="beta", name="Beta", admin_email="bo@beta.example", admin_password=later
+        )
+        async with engine.connect() as connection:
+            provider = (
+                await connection.execute(
+                    text(
+                        "SELECT p.name, p.kind, p.base_url, p.api_key_ref_id IS NOT NULL, "
+                        "t.slug FROM model_providers p JOIN tenants t ON t.id = p.tenant_id"
+                    )
+                )
+            ).all()
+            models = (
+                await connection.execute(
+                    text(
+                        "SELECT m.upstream_model, m.kind, t.slug FROM models m "
+                        "JOIN tenants t ON t.id = m.tenant_id ORDER BY m.kind"
+                    )
+                )
+            ).all()
+            aliases = (
+                await connection.execute(
+                    text(
+                        "SELECT a.alias, m.upstream_model FROM model_aliases a "
+                        "JOIN models m ON m.id = a.primary_model_id "
+                        "JOIN tenants t ON t.id = a.tenant_id ORDER BY a.alias"
+                    )
+                )
+            ).all()
+            stored = await connection.scalar(text("SELECT count(*) FROM secret_refs"))
+            leaked = await connection.scalar(
+                text("SELECT count(*) FROM audit_events WHERE detail::text LIKE '%not-a-real%'")
+            )
+            password_hash = await connection.scalar(
+                text("SELECT password_hash FROM users WHERE email = 'bo@beta.example'")
+            )
+        assert [tuple(row) for row in provider] == [
+            (
+                "models.example.com",
+                "openai_compatible",
+                "https://models.example.com/v1",
+                True,
+                "beta",
+            )
+        ]
+        assert [tuple(row) for row in models] == [
+            ("vendor/chat-large", "chat", "beta"),
+            ("vendor/embed-small", "embedding", "beta"),
+        ]
+        assert [tuple(row) for row in aliases] == [
+            ("embed", "vendor/embed-small"),
+            ("fast", "vendor/chat-large"),
+            ("reasoning", "vendor/chat-large"),
+        ]
+        assert stored == 1, "the key is stored once, encrypted"
+        assert leaked == 0, "the key is not written to the audit log"
+        assert verify_password(str(password_hash), first), "a redeploy keeps the password"
+        await bootstrap(
+            slug="beta",
+            name="Beta",
+            admin_email="bo@beta.example",
+            admin_password=later,
+            reset_password=True,
+        )
+        async with engine.connect() as connection:
+            password_hash = await connection.scalar(
+                text("SELECT password_hash FROM users WHERE email = 'bo@beta.example'")
+            )
+        assert verify_password(str(password_hash), later)
+    finally:
+        # The tenant stays: its audit records are append-only, so it cannot be deleted.
+        await engine.dispose()
+        dispose_engines()
+
+
 async def test_seed_is_idempotent(migrated: str) -> None:
     from ar_common.settings import BaseServiceSettings, set_settings
     from ar_domain.db.engine import get_engine

@@ -42,6 +42,11 @@ def _arguments() -> argparse.Namespace:
         default=os.environ.get("AR_SECOND_ROLE", "approver"),
         help="role key for the second person (default approver)",
     )
+    parser.add_argument(
+        "--reset-password",
+        action="store_true",
+        help="replace the password of a person who already exists; otherwise theirs is kept",
+    )
     return parser.parse_args()
 
 
@@ -72,6 +77,7 @@ async def _run(args: argparse.Namespace) -> None:
         second_name=args.second_name or None,
         second_password=second_password,
         second_role=args.second_role or None,
+        reset_password=args.reset_password,
     )
     print(f"Tenant {slug} is ready. Admin: {args.admin_email.strip().lower()}")
     if args.second_email:
