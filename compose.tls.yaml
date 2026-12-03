@@ -1,0 +1,35 @@
+# HTTPS: a Caddy server in front of the web app. It gets and renews the certificate for
+# AR_DOMAIN by itself (Let's Encrypt), so the name must point at this machine and ports
+# 80 and 443 must be reachable. Only Caddy is published: the web app and the API are
+# reached through it. For a name with no public DNS set AR_TLS=internal and Caddy signs
+# the certificate itself; browsers then warn until that certificate is trusted.
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    profiles: [production]
+    restart: unless-stopped
+    networks: [app]
+    environment:
+      AR_DOMAIN: ${AR_DOMAIN:?set AR_DOMAIN to the name people open, for example works.example.com}
+      # An email address asks Let's Encrypt for the certificate and gets its expiry notices.
+      # The word "internal" makes Caddy sign the certificate itself.
+      AR_TLS: ${AR_TLS:-${AR_ACME_EMAIL:-}}
+    ports:
+      - "${AR_HTTP_HOST_PORT:-80}:80"
+      - "${AR_HTTPS_HOST_PORT:-443}:443"
+      - "${AR_HTTPS_HOST_PORT:-443}:443/udp"
+    volumes:
+      - ./deploy/compose/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+  api:
+    ports: !reset []
+  web:
+    ports: !reset []
+
+volumes:
+  caddy-data:
+  caddy-config:

@@ -11,6 +11,7 @@ Spec: docs/00-overview/deployment-modes.md, docs/03-specs/02-identity-tenancy.md
 
 import asyncio
 import os
+import sys
 import uuid
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
@@ -232,9 +233,18 @@ def check_bootstrap_secrets() -> None:
     assert_installed_database_secrets(os.environ.get("AR_ENV", "dev"), app_database_url())
 
 
-def main() -> None:
-    """Console entry."""
-    asyncio.run(bootstrap())
+def main(argv: list[str] | None = None) -> None:
+    """Console entry. ``--if-configured`` does nothing when the install names no first admin.
+
+    The install's start-up runs it that way on every start, so an install that makes its
+    tenant by hand (``scripts/seed_tenant.py``) is not stopped by an empty setting.
+    """
+    arguments = sys.argv[1:] if argv is None else argv
+    if "--if-configured" in arguments and not os.environ.get("AR_BOOTSTRAP_ADMIN_EMAIL"):
+        sys.stdout.write("AR_BOOTSTRAP_ADMIN_EMAIL is not set: no tenant is made at start-up.\n")
+        return
+    slug = asyncio.run(bootstrap())
+    sys.stdout.write(f"Tenant {slug} is ready.\n")
 
 
 if __name__ == "__main__":

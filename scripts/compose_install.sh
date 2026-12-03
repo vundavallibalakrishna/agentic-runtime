@@ -14,6 +14,12 @@ set -a
 . ./.env
 set +a
 
+# The single-node server install resolves: its env template, the HTTPS overlay and the
+# bootstrap step. The install itself is rehearsed by hand (docs/07-ops/compose.md, 3b).
+AR_DOMAIN=ci.example docker compose --env-file deploy/single-node/env.example \
+  -f compose.yaml -f compose.tls.yaml --profile production config -q
+sh -n deploy/single-node/install.sh
+
 # The production profile is the core install. The smoke adds a test-only model
 # overlay so the chat turn has an OpenAI-compatible server. That file is not
 # part of compose.yaml.

@@ -1,0 +1,14 @@
+# HTTPS for the single-node install. See compose.tls.yaml.
+{$AR_DOMAIN} {
+	# AR_TLS is the contact address for the certificate, or "internal" when Caddy signs it.
+	tls {$AR_TLS}
+	encode zstd gzip
+	# Uploads are capped by the product; this only stops a request far beyond that.
+	request_body {
+		max_size 64MB
+	}
+	reverse_proxy web:3000 {
+		# A streamed reply is sent as it is written.
+		flush_interval -1
+	}
+}

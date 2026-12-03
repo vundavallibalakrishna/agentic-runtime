@@ -24,7 +24,7 @@ PY_PKGS := libs/ar_common libs/ar_contracts libs/ar_domain libs/ar_connector_sdk
 	services/api services/runtime services/system services/ingest services/model_gateway services/mcp_gateway \
 	services/sandbox_manager services/sandbox_agent services/channels
 
-.PHONY: help bootstrap up down migrate seed ports-check dev dev-min fmt lint typecheck test \
+.PHONY: help bootstrap up down migrate install seed ports-check dev dev-min fmt lint typecheck test \
 	test-unit test-integration test-e2e check gen eval reset-db images \
 	images-bundle deptry
 
@@ -57,6 +57,9 @@ migrate:
 	else \
 		echo "not available until M1-T02"; \
 	fi
+
+install: ## Install or update the single-node deployment (docs/07-ops/compose.md)
+	sh deploy/single-node/install.sh
 
 seed:
 	@set -a; [ -f .env ] && . ./.env; set +a; uv run python scripts/seed.py

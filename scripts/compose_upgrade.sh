@@ -5,5 +5,5 @@ set -eu
 
 profile=${1:-production}
 docker compose --profile "$profile" pull
-docker compose --profile "$profile" rm -f -s reconcile-roles migrate temporal-schema >/dev/null 2>&1 || true
+docker compose --profile "$profile" rm -f -s reconcile-roles migrate bootstrap temporal-schema >/dev/null 2>&1 || true
 docker compose --profile "$profile" up -d --build
