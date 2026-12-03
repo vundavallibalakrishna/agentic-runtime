@@ -1855,6 +1855,10 @@ export type MessageBody = {
      */
     collectionIds?: Array<string>;
     /**
+     * Documentids
+     */
+    documentIds?: Array<string>;
+    /**
      * Tasktemplate
      */
     taskTemplate?: string | null;
@@ -2729,6 +2733,10 @@ export type RunBody = {
      */
     collectionIds?: Array<string>;
     /**
+     * Documentids
+     */
+    documentIds?: Array<string>;
+    /**
      * Tasktemplate
      */
     taskTemplate?: string | null;
@@ -2830,6 +2838,10 @@ export type SendBody = {
      * Collectionids
      */
     collectionIds?: Array<string>;
+    /**
+     * Documentids
+     */
+    documentIds?: Array<string>;
     /**
      * Tasktemplate
      */

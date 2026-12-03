@@ -200,6 +200,16 @@ def _fused(ranked: list[list[dict[str, object]]]) -> list[dict[str, object]]:
     return merged
 
 
+def _only_documents(
+    hits: list[dict[str, object]], document_ids: list[uuid.UUID] | None
+) -> list[dict[str, object]]:
+    """Drop passages of any document the turn is not limited to. No limit keeps them all."""
+    if not document_ids:
+        return hits
+    allowed = {str(item) for item in document_ids}
+    return [hit for hit in hits if str(hit.get("document_id")) in allowed]
+
+
 async def retrieve(
     store: Any,
     actor: Actor,
@@ -217,6 +227,7 @@ async def retrieve(
     whole_page_passages: int = 0,
     front_passages: int = 0,
     pinned_documents: list[str] | None = None,
+    document_ids: list[uuid.UUID] | None = None,
 ) -> dict[str, object]:
     """Hybrid search trimmed to the prompt budget. The trace lists every chunk used.
 
@@ -227,6 +238,8 @@ async def retrieve(
     at most ``whole_page_passages`` passages brings the rest of that document, and one from a
     longer document brings its first ``front_passages`` passages.
     ``pinned_documents`` are read whole with every question, after the search's passages.
+    ``document_ids`` limits the search to those documents; a pinned document outside them
+    is then left out, so a turn limited to some documents reads no other.
     """
     from ar_domain.knowledge.retrieval import diversify, max_per_document  # noqa: PLC0415
     from ar_domain.knowledge.searching import (  # noqa: PLC0415
@@ -266,6 +279,7 @@ async def retrieve(
             min_score=min_score,
             candidate_k=candidate_k,
             max_passages_per_document=max_passages_per_document,
+            document_ids=list(document_ids) if document_ids else None,
         )
 
     import asyncio  # noqa: PLC0415
@@ -292,6 +306,7 @@ async def retrieve(
         front=front_passages,
     )
     hits = pinned_pages(store, actor, list(collection_ids), pinned_documents or [], hits)
+    hits = _only_documents(hits, document_ids)
     budget = _context_budget(context_chars)
     kept: list[dict[str, object]] = []
     used = 0

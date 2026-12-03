@@ -29,7 +29,8 @@ The reply, once the agent has finished:
 Send the next message to the same conversation to continue it. For one question with no
 history, `POST /v1/agents/{{AGENT_SLUG}}:run` with the same body does both steps.
 
-Body fields: `text`, `fileIds`, `attachmentIds`, `collectionIds`, `taskTemplate`, `items`,
+Body fields: `text`, `fileIds`, `attachmentIds`, `collectionIds`, `documentIds`,
+`taskTemplate`, `items`,
 `responseFormat`, `suggestFollowups`, `stream`, `wait`, `callbackUrl`.
 
 ## Attach documents
@@ -49,6 +50,14 @@ curl -s {{BASE_URL}}/v1/agents/{{AGENT_SLUG}}/conversations/$CONVERSATION_ID/mes
 - A file can be used when the caller uploaded it, when it is in a collection the caller
   can read, or when it was given to the agent.
 - `collectionIds` points the turn at whole knowledge bases.
+- `documentIds` limits the turn to some documents of a knowledge base: the ids that adding
+  a file to a collection returned. The answer draws on those documents and no others, in
+  the search made before the answer and in any search the agent makes itself. Use it when
+  your own application decides which documents a person may ask about: check the person's
+  access on your side, then name the documents. A document the caller cannot read, or one
+  that does not exist, refuses the message with `404`. One message names at most 2,000
+  (`AR_TURN_DOCUMENT_LIMIT`); a longer list is `422`. With no `collectionIds`, the
+  collections the named documents are in are searched.
 - With a service-account key the same fields go on
   `POST /api/v1/conversations/$CONVERSATION_ID/messages`, and files are uploaded with
   `POST /api/v1/files:upload`.

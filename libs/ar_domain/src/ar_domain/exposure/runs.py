@@ -164,6 +164,7 @@ def _work_fingerprint(
     suggest_followups: bool,
     file_ids: list[uuid.UUID] | None = None,
     collection_ids: list[uuid.UUID] | None = None,
+    document_ids: list[uuid.UUID] | None = None,
     task_template: str = "",
     items: list[object] | None = None,
 ) -> str:
@@ -173,6 +174,7 @@ def _work_fingerprint(
             "suggestFollowups": suggest_followups,
             "fileIds": [str(item) for item in file_ids or []],
             "collectionIds": [str(item) for item in collection_ids or []],
+            "documentIds": [str(item) for item in document_ids or []],
             "taskTemplate": task_template or "",
             "items": items or [],
         }
@@ -415,6 +417,7 @@ async def send_message(  # noqa: PLR0917
     suggest_followups: bool = False,
     file_ids: list[uuid.UUID] | None = None,
     collection_ids: list[uuid.UUID] | None = None,
+    document_ids: list[uuid.UUID] | None = None,
     task_template: str = "",
     items: list[object] | None = None,
     wait: bool = True,
@@ -434,6 +437,7 @@ async def send_message(  # noqa: PLR0917
         suggest_followups=suggest_followups,
         file_ids=file_ids,
         collection_ids=collection_ids,
+        document_ids=document_ids,
         task_template=task_template,
         items=items,
     )
@@ -466,6 +470,7 @@ async def send_message(  # noqa: PLR0917
         suggest_followups=suggest_followups,
         file_ids=file_ids,
         collection_ids=collection_ids,
+        document_ids=document_ids,
         task_template=task_template,
         items=items,
     )
@@ -486,6 +491,7 @@ async def begin_message(  # noqa: PLR0917
     suggest_followups: bool = False,
     file_ids: list[uuid.UUID] | None = None,
     collection_ids: list[uuid.UUID] | None = None,
+    document_ids: list[uuid.UUID] | None = None,
     task_template: str = "",
     items: list[object] | None = None,
 ) -> tuple[uuid.UUID, dict[str, Any] | None]:
@@ -500,6 +506,7 @@ async def begin_message(  # noqa: PLR0917
         suggest_followups=suggest_followups,
         file_ids=file_ids,
         collection_ids=collection_ids,
+        document_ids=document_ids,
         task_template=task_template,
         items=items,
     )
@@ -530,6 +537,7 @@ async def begin_message(  # noqa: PLR0917
         attachment_ids=attachment_ids,
         file_ids=file_ids,
         collection_ids=collection_ids,
+        document_ids=document_ids,
         task_template=task_template,
         items=items,
         schedule=False,
@@ -568,6 +576,7 @@ async def finish_message(  # noqa: PLR0917
     suggest_followups: bool = False,
     file_ids: list[uuid.UUID] | None = None,
     collection_ids: list[uuid.UUID] | None = None,
+    document_ids: list[uuid.UUID] | None = None,
     task_template: str = "",
     items: list[object] | None = None,
 ) -> dict[str, Any]:
@@ -583,6 +592,7 @@ async def finish_message(  # noqa: PLR0917
         suggest_followups=suggest_followups,
         file_ids=file_ids,
         collection_ids=collection_ids,
+        document_ids=document_ids,
         task_template=task_template,
         items=items,
     )
@@ -615,6 +625,7 @@ async def run_once(  # noqa: PLR0917
     suggest_followups: bool = False,
     file_ids: list[uuid.UUID] | None = None,
     collection_ids: list[uuid.UUID] | None = None,
+    document_ids: list[uuid.UUID] | None = None,
     task_template: str = "",
     items: list[object] | None = None,
     wait: bool = True,
@@ -636,6 +647,7 @@ async def run_once(  # noqa: PLR0917
         suggest_followups=suggest_followups,
         file_ids=file_ids,
         collection_ids=collection_ids,
+        document_ids=document_ids,
         task_template=task_template,
         items=items,
     )
@@ -656,6 +668,7 @@ async def run_once(  # noqa: PLR0917
         suggest_followups=suggest_followups,
         file_ids=file_ids,
         collection_ids=collection_ids,
+        document_ids=document_ids,
         task_template=task_template,
         items=items,
         wait=wait,

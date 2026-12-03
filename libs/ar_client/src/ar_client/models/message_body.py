@@ -28,6 +28,7 @@ class MessageBody:
         attachment_ids (list[UUID] | Unset):
         file_ids (list[UUID] | Unset):
         collection_ids (list[UUID] | Unset):
+        document_ids (list[UUID] | Unset):
         task_template (None | str | Unset):
         items (list[MessageItem | str] | Unset):
         research_mode (bool | Unset):  Default: False.
@@ -39,6 +40,7 @@ class MessageBody:
     attachment_ids: list[UUID] | Unset = UNSET
     file_ids: list[UUID] | Unset = UNSET
     collection_ids: list[UUID] | Unset = UNSET
+    document_ids: list[UUID] | Unset = UNSET
     task_template: None | str | Unset = UNSET
     items: list[MessageItem | str] | Unset = UNSET
     research_mode: bool | Unset = False
@@ -71,6 +73,13 @@ class MessageBody:
             for collection_ids_item_data in self.collection_ids:
                 collection_ids_item = str(collection_ids_item_data)
                 collection_ids.append(collection_ids_item)
+
+        document_ids: list[str] | Unset = UNSET
+        if not isinstance(self.document_ids, Unset):
+            document_ids = []
+            for document_ids_item_data in self.document_ids:
+                document_ids_item = str(document_ids_item_data)
+                document_ids.append(document_ids_item)
 
         task_template: None | str | Unset
         if isinstance(self.task_template, Unset):
@@ -114,6 +123,8 @@ class MessageBody:
             field_dict["fileIds"] = file_ids
         if collection_ids is not UNSET:
             field_dict["collectionIds"] = collection_ids
+        if document_ids is not UNSET:
+            field_dict["documentIds"] = document_ids
         if task_template is not UNSET:
             field_dict["taskTemplate"] = task_template
         if items is not UNSET:
@@ -161,6 +172,15 @@ class MessageBody:
                 collection_ids_item = UUID(collection_ids_item_data)
 
                 collection_ids.append(collection_ids_item)
+
+        _document_ids = d.pop("documentIds", UNSET)
+        document_ids: list[UUID] | Unset = UNSET
+        if _document_ids is not UNSET:
+            document_ids = []
+            for document_ids_item_data in _document_ids:
+                document_ids_item = UUID(document_ids_item_data)
+
+                document_ids.append(document_ids_item)
 
         def _parse_task_template(data: object) -> None | str | Unset:
             if data is None:
@@ -218,6 +238,7 @@ class MessageBody:
             attachment_ids=attachment_ids,
             file_ids=file_ids,
             collection_ids=collection_ids,
+            document_ids=document_ids,
             task_template=task_template,
             items=items,
             research_mode=research_mode,

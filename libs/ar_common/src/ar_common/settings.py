@@ -463,6 +463,8 @@ class BaseServiceSettings(BaseSettings):
     # A file over this size or page count is refused with the count. Result sets page.
     document_max_bytes: int = Field(default=25 * 1024 * 1024, ge=1)
     document_max_pages: int = Field(default=600, ge=1)
+    # The most knowledge documents one turn may be limited to (``documentIds``).
+    turn_document_limit: int = Field(default=2000, ge=1)
     document_read_chars: int = Field(default=12_000, ge=1)
     document_retrieval_budget: int = Field(default=30_000, ge=1)
     document_chunk_chars: int = Field(default=1000, ge=1)

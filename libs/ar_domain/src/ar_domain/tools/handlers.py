@@ -419,8 +419,22 @@ def _within(rows: list[dict[str, object]], bound: set[str] | None) -> list[dict[
     return [row for row in rows if str(row.get("slug") or "").lower() in bound]
 
 
+def _turn_documents(store: Any, arguments: dict[str, object]) -> set[str]:
+    """The knowledge documents the calling run's turn is limited to. Empty means no limit."""
+    from ar_domain.documents.binding import scoped_documents  # noqa: PLC0415
+
+    run = getattr(store, "runs", {}).get(arguments.get("_run_id"))
+    return {str(item) for item in scoped_documents(store, run if isinstance(run, dict) else None)}
+
+
 def _get_document(
-    store: Any, book: Any, actor: Any, arguments: dict[str, object], bound: set[str] | None
+    store: Any,
+    book: Any,
+    actor: Any,
+    arguments: dict[str, object],
+    bound: set[str] | None,
+    *,
+    scope: set[str] | None = None,
 ) -> dict[str, object]:
     """A page of a document's text (spec 08 §6): ``offset`` and ``limit`` in characters.
 
@@ -431,7 +445,7 @@ def _get_document(
     named = _resolve_document_ids(
         [arguments.get("document_id")], store, [row.get("id") for row in visible]
     )
-    if not named:
+    if not named or (scope and named[0] not in scope):
         return _error("not_found", "document was not found")
     document_id = uuid.UUID(named[0])
     try:
@@ -547,13 +561,14 @@ def _knowledge(store: Any, name: str, arguments: dict[str, object]) -> dict[str,
     actor = Actor(tenant, user, frozenset({"knowledge:read"}))
     book = KnowledgeBook(store)
     bound = _bound_collections(store, arguments)
+    scope = _turn_documents(store, arguments)
     if name == "list_collections":
         rows = _within(book.list_collections(actor), bound)
         lines = [f"{row['slug']}: {row['name']}" for row in rows]
         text = "\n".join(lines) or "No collections."
         return {"text": text, "structured": {"collections": rows}, "is_error": False}
     if name == "get_document":
-        return _get_document(store, book, actor, arguments, bound)
+        return _get_document(store, book, actor, arguments, bound, scope=scope)
     if name != "search":
         return _error("unknown_tool", f"unknown tool {name}")
     collections = _within(book.list_collections(actor), bound)
@@ -585,6 +600,16 @@ def _knowledge(store: Any, name: str, arguments: dict[str, object]) -> dict[str,
         if arguments.get("min_score") is not None:
             body["min_score"] = arguments.get("min_score")
         named = _resolve_document_ids(arguments.get("document_ids"), store, raw_ids)
+        if scope:
+            # The turn is limited to some documents: the model may narrow that, not widen it.
+            within = [item for item in named if item in scope] if named else sorted(scope)
+            if not within:
+                return {
+                    "text": "No sufficiently relevant documents were found.",
+                    "structured": {"hits": [], "answerable": False},
+                    "is_error": False,
+                }
+            named = within
         if named:
             body["document_ids"] = named
         limits = _retrieval_limits(store, arguments)
