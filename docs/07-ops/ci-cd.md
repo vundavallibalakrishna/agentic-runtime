@@ -51,6 +51,8 @@ PR wall-clock target: < 15 minutes (jobs run in parallel). Caches: uv cache keye
 | `ar-squid` | `images/squid/` | Squid + `ar-egress-helper` (per-sandbox allowlist lookup) |
 | `ar-opa` | upstream OPA image | Pinned by digest; bundle fetched from `api` |
 
+Each of these builds installs dependencies in a step of its own, from the lock file and the package manifests alone, before the source is copied, and mounts the package manager's download cache (`uv`, `pnpm`) and Next's compile cache. A source-only change therefore reuses the dependency step. Measured on the web image: 474 s for a first build, 9 to 11 s after a one-line source change.
+
 Rules: tags `X.Y.Z` and `sha-<git sha>`; deploys reference **digests**; SBOM (SPDX JSON via syft) attached as OCI artifact; images signed with cosign (keyless in SaaS CI, key-based for customer bundles) and verified at admission (Kyverno/OPA Gatekeeper policy shipped in the chart, optional); base images refreshed weekly by the dependency bot.
 
 ## 4. Environments and deployment
