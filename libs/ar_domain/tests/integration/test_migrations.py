@@ -149,6 +149,7 @@ async def test_bootstrap_connects_the_model_the_install_names_and_keeps_a_change
     monkeypatch.setenv("AR_BOOTSTRAP_MODEL_CHAT", "vendor/chat-large")
     monkeypatch.setenv("AR_BOOTSTRAP_MODEL_EMBED", "vendor/embed-small")
     monkeypatch.setenv("AR_BOOTSTRAP_MODEL_EMBED_DIMENSIONS", "1024")
+    monkeypatch.setenv("AR_BOOTSTRAP_MODEL_MAX_TOKENS", "12000")
     set_settings(BaseServiceSettings(_env_file=None))
     engine = get_engine(migrated)
     try:
@@ -185,6 +186,14 @@ async def test_bootstrap_connects_the_model_the_install_names_and_keeps_a_change
                     )
                 )
             ).all()
+            limits = (
+                await connection.execute(
+                    text(
+                        "SELECT alias, default_params->>'max_tokens' FROM model_aliases "
+                        "ORDER BY alias"
+                    )
+                )
+            ).all()
             stored = await connection.scalar(text("SELECT count(*) FROM secret_refs"))
             leaked = await connection.scalar(
                 text("SELECT count(*) FROM audit_events WHERE detail::text LIKE '%not-a-real%'")
@@ -209,6 +218,12 @@ async def test_bootstrap_connects_the_model_the_install_names_and_keeps_a_change
             ("embed", "vendor/embed-small"),
             ("fast", "vendor/chat-large"),
             ("reasoning", "vendor/chat-large"),
+        ]
+        # The reply allowance is set on the chat aliases and not on the embedding one.
+        assert [tuple(row) for row in limits] == [
+            ("embed", None),
+            ("fast", "12000"),
+            ("reasoning", "12000"),
         ]
         assert stored == 1, "the key is stored once, encrypted"
         assert leaked == 0, "the key is not written to the audit log"

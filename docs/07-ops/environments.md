@@ -42,6 +42,7 @@ Default = value when unset (dev-oriented); `(required)` = startup fails without 
 | `AR_BOOTSTRAP_MODEL_CHAT` | (required with the base URL) | Id of the model that answers. Aliases `reasoning` and `fast` point at it | [compose](compose.md#3b-first-install-on-a-server) |
 | `AR_BOOTSTRAP_MODEL_EMBED` | (empty) | Id of the embedding model. Alias `embed` points at it. Empty: knowledge and memory wait for an embedding model | [compose](compose.md#3b-first-install-on-a-server) |
 | `AR_BOOTSTRAP_MODEL_EMBED_DIMENSIONS` | (empty) | Vector length to ask the embedding model for. Empty uses the model's own | [compose](compose.md#3b-first-install-on-a-server) |
+| `AR_BOOTSTRAP_MODEL_MAX_TOKENS` | (empty) | The most tokens one reply may be, set on the `reasoning` and `fast` aliases the bootstrap makes. A model that reasons before it answers needs room for both. Empty leaves the product's defaults | [compose](compose.md#3b-first-install-on-a-server) |
 | `AR_BOOTSTRAP_MODEL_PROVIDER_KIND` | `openai_compatible` | Kind of the provider the bootstrap makes | [compose](compose.md#3b-first-install-on-a-server) |
 | `AR_BOOTSTRAP_MODEL_PROVIDER_NAME` | the endpoint's host | Name of the provider the bootstrap makes | [compose](compose.md#3b-first-install-on-a-server) |
 | `AR_BOOTSTRAP_TENANT_NAME` | `Default` | Single-tenant mode: display name of the bootstrap tenant | [deployment-modes](../00-overview/deployment-modes.md) |
@@ -85,6 +86,7 @@ Default = value when unset (dev-oriented); `(required)` = startup fails without 
 | `AR_HTTPS_HOST_PORT` | `443` | Single-node HTTPS: host port of the HTTPS server | [compose](compose.md#3b-first-install-on-a-server) |
 | `AR_HTTP_HOST_PORT` | `80` | Single-node HTTPS: host port that redirects to HTTPS and answers the certificate challenge | [compose](compose.md#3b-first-install-on-a-server) |
 | `AR_KEYS_ENV_FILE` | the repository's `.env` | The file `scripts/dev_keys.py` fills. The install script sets it to run the generator inside a container | [compose](compose.md#3b-first-install-on-a-server) |
+| `AR_PROXY_NETWORK` | (required with `compose.proxy.yaml`) | The Docker network of a reverse proxy already on the machine. The web app joins it as `curaworks-web` and no host port is published | [compose](compose.md#3b-first-install-on-a-server) |
 | `AR_TLS` | the value of `AR_ACME_EMAIL` | Single-node HTTPS: `internal` makes the server sign its own certificate, for a name with no public DNS | [compose](compose.md#3b-first-install-on-a-server) |
 | `AR_TOOL_GATEWAY_GRACE_S` | `60` | Extra seconds the runtime waits on the tool gateway after the tool's own timeout. | [tools](../03-specs/08-tool-registry-mcp.md) |
 | `AR_DOCUMENT_CHUNK_CHARS` | `1000` | Characters in one library passage. | [document tasks](../09-plan/document-tasks.md) |

@@ -18,6 +18,10 @@ set +a
 # bootstrap step. The install itself is rehearsed by hand (docs/07-ops/compose.md, 3b).
 AR_DOMAIN=ci.example docker compose --env-file deploy/single-node/env.example \
   -f compose.yaml -f compose.tls.yaml --profile production config -q
+# The same install behind a reverse proxy that is already on the machine: nothing published.
+published="$(AR_PROXY_NETWORK=ci-proxy docker compose --env-file deploy/single-node/env.example \
+  -f compose.yaml -f compose.proxy.yaml --profile production config | grep -c 'published:' || true)"
+test "$published" = "0"
 sh -n deploy/single-node/install.sh
 
 # The production profile is the core install. The smoke adds a test-only model
