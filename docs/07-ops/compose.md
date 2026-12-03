@@ -72,6 +72,7 @@ COMPOSE_FILE=compose.yaml:compose.computers.yaml:compose.channels.yaml
 | `compose.vault.yaml` | `openbao` | Secrets are kept in a vault (`AR_SECRETS_BACKEND=vault`). The default keeps them encrypted in the database |
 | `compose.model-gateway.yaml` | `model-gateway` | A model provider has no address of its own. A provider registered with its address is called there directly |
 | `compose.split-workers.yaml` | `runtime-worker`, `system-worker` in place of `worker` | The install scales agent runs apart from routines and evals |
+| `compose.proxy.yaml` | nothing new | A reverse proxy on the same machine already serves HTTPS for other products. Used in place of `compose.tls.yaml`: no host port is published and the web app joins the proxy's network (`AR_PROXY_NETWORK`) as `curaworks-web` |
 | `compose.airgap.yaml` | nothing new | The install has no route to the internet (section 6). Use it with `compose.computers.yaml` |
 
 Without `compose.computers.yaml` the install has no computers: a tool that needs one answers "Computers are not switched on for this install" and nothing runs in its place.
@@ -131,8 +132,30 @@ The admin's first password is the `AR_BOOTSTRAP_ADMIN_PASSWORD` line of `.env`. 
 | `AR_DOMAIN`, `AR_ACME_EMAIL` | The name the certificate is issued for, and who gets its expiry notices. `AR_TLS=internal` makes the server sign its own certificate for a name with no public DNS |
 | `AR_BOOTSTRAP_TENANT_SLUG`, `AR_BOOTSTRAP_TENANT_NAME` | The one workspace of the install |
 | `AR_BOOTSTRAP_ADMIN_EMAIL`, `_NAME`, `_PASSWORD` | Its first admin |
-| `AR_BOOTSTRAP_MODEL_BASE_URL`, `_API_KEY`, `_CHAT`, `_EMBED` | The model endpoint, connected for the workspace when it has none |
+| `AR_BOOTSTRAP_MODEL_BASE_URL`, `_API_KEY`, `_CHAT`, `_EMBED`, `_MAX_TOKENS` | The model endpoint, connected for the workspace when it has none, and the most tokens one reply may be |
 | `COMPOSE_FILE`, `COMPOSE_PROFILES` | Which features run (section 3a) |
+
+**Behind a proxy that is already there.** When the machine already has a reverse proxy doing HTTPS, set `COMPOSE_FILE=compose.yaml:compose.proxy.yaml` and `AR_PROXY_NETWORK` to the proxy's Docker network, and set `AR_PUBLIC_URL` to the https address. Then send the product's host name to `http://curaworks-web:3000` in the proxy, with response buffering off and a read timeout of several minutes, so a streamed answer arrives as it is written. An nginx server block:
+
+```nginx
+server {
+    listen 80;
+    server_name works.example.com;
+    client_max_body_size 100M;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    location / {
+        set $curaworks_web http://curaworks-web:3000;
+        proxy_pass $curaworks_web;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 600s;
+        proxy_buffering off;
+        proxy_request_buffering off;
+    }
+}
+```
 
 Keep `.env` private and back it up. Without `AR_DB_ENCRYPTION_KEYS` the stored model key and every other stored secret cannot be read.
 

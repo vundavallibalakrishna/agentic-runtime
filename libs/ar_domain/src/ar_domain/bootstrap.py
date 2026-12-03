@@ -131,6 +131,7 @@ async def connect_model(store: Any, tenant_id: uuid.UUID, env: Mapping[str, str]
     * ``AR_BOOTSTRAP_MODEL_CHAT``: the model that answers. Aliases ``reasoning`` and ``fast``.
     * ``AR_BOOTSTRAP_MODEL_EMBED``: optional embedding model. Alias ``embed``.
     * ``AR_BOOTSTRAP_MODEL_EMBED_DIMENSIONS``: optional vector length to ask for.
+    * ``AR_BOOTSTRAP_MODEL_MAX_TOKENS``: optional; the most tokens one reply may be.
     * ``AR_BOOTSTRAP_MODEL_PROVIDER_NAME`` and ``_KIND``: optional; the name defaults to the
       endpoint's host and the kind to ``openai_compatible``.
 
@@ -189,11 +190,41 @@ async def connect_model(store: Any, tenant_id: uuid.UUID, env: Mapping[str, str]
         dimensions = env.get("AR_BOOTSTRAP_MODEL_EMBED_DIMENSIONS", "").strip()
         embed = await model(embed_model, "embedding", int(dimensions) if dimensions else None)
         wanted.append(("embed", "embedding", embed))
+    params = _chat_params(env)
     for alias, alias_kind, model_id in wanted:
-        made = store.create_alias(tenant_id, alias, alias_kind, model_id, platform=False)
+        made = store.create_alias(
+            tenant_id,
+            alias,
+            alias_kind,
+            model_id,
+            platform=False,
+            default_params=params if alias_kind == "chat" else None,
+        )
         row = store.aliases[uuid.UUID(str(made["id"]))]
         await save_alias(engine, row, actor_id=actor_id, actor_type="system")
     return True
+
+
+def _chat_params(env: Mapping[str, str]) -> dict[str, object] | None:
+    """What the chat aliases send when a caller names no value, when the install sets one.
+
+    ``AR_BOOTSTRAP_MODEL_MAX_TOKENS`` is the most tokens one reply may be. A model that
+    reasons before it answers spends that allowance on the reasoning first; with a small
+    default the allowance runs out there and the reasoning is all that comes back. Unset
+    leaves the alias with the product's defaults.
+    """
+    from ar_domain.models.aliases import default_params  # noqa: PLC0415
+
+    raw = env.get("AR_BOOTSTRAP_MODEL_MAX_TOKENS", "").strip()
+    if not raw:
+        return None
+    try:
+        limit = int(raw)
+    except ValueError:
+        limit = 0
+    if limit <= 0:
+        raise SystemExit("AR_BOOTSTRAP_MODEL_MAX_TOKENS must be a whole number above zero")
+    return {**default_params("chat"), "max_tokens": limit}
 
 
 async def _second_user(

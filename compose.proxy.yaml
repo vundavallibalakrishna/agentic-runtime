@@ -1,0 +1,40 @@
+# Behind a reverse proxy that already runs on this machine. Use it instead of
+# compose.tls.yaml when HTTPS is someone else's job: an nginx, Apache or Traefik that
+# serves other products on the same host.
+#
+# Nothing is published on the host. The web app joins the proxy's Docker network under
+# the name `curaworks-web`, and the proxy sends everything for this product's host name to
+# http://curaworks-web:3000. The web app proxies /api and /v1 to the API itself, streamed
+# replies included, so one upstream is enough; turn the proxy's response buffering off
+# and give it a long read timeout so an answer arrives as it is written.
+#
+# Set AR_PROXY_NETWORK to the proxy's network, and AR_PUBLIC_URL to the https address
+# people open. See docs/07-ops/compose.md, section 3b.
+services:
+  web:
+    ports: !reset []
+    networks:
+      app: {}
+      proxy:
+        aliases: [curaworks-web]
+  api:
+    ports: !reset []
+  mcp-gateway:
+    ports: !reset []
+  worker:
+    ports: !reset []
+  ingest-worker:
+    ports: !reset []
+  postgres:
+    ports: !reset []
+  valkey:
+    ports: !reset []
+  temporal:
+    ports: !reset []
+  seaweedfs:
+    ports: !reset []
+
+networks:
+  proxy:
+    external: true
+    name: ${AR_PROXY_NETWORK:?set AR_PROXY_NETWORK to the reverse proxy's Docker network}
