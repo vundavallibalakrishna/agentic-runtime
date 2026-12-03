@@ -296,7 +296,7 @@ def _select(
 ) -> list[dict[str, object]]:
     from ar_domain.documents.library import DocumentLibrary  # noqa: PLC0415
 
-    library = DocumentLibrary(store)
+    library = DocumentLibrary.for_run(store, run)
     actor = _actor(store, run)
     if actor is None:
         raise ArError(ErrorCode.VALIDATION_FAILED, "The document tool needs a tenant.")

@@ -146,3 +146,77 @@ def test_the_search_tool_reads_the_limit_of_the_run_that_called_it() -> None:
     assert _turn_documents(store, {"_run_id": run_id}) == {str(one)}
     assert _turn_documents(store, {"_run_id": uuid.uuid4()}) == set()
     assert _turn_documents(store, {}) == set()
+
+
+def _library_store(tenant: uuid.UUID, user: uuid.UUID) -> tuple[_Store, dict[str, uuid.UUID]]:
+    """Three files, each both a knowledge document and a library document."""
+    store = _Store()
+    store.library_documents = {}  # type: ignore[attr-defined]
+    store.messages = {}  # type: ignore[attr-defined]
+    store.versions = {}  # type: ignore[attr-defined]
+    shared = _collection(store, tenant)
+    ids: dict[str, uuid.UUID] = {}
+    for name in ("a", "b", "c"):
+        file_id, library_id = uuid.uuid4(), uuid.uuid4()
+        store.files[file_id] = {"id": file_id, "tenant_id": tenant, "sha256": f"hash-{name}"}
+        store.library_documents[library_id] = {  # type: ignore[attr-defined]
+            "id": library_id,
+            "tenant_id": tenant,
+            "owner_user_id": user,
+            "content_hash": f"hash-{name}",
+            "status": "ready",
+        }
+        ids[f"library-{name}"] = library_id
+        ids[f"file-{name}"] = file_id
+        ids[f"knowledge-{name}"] = _document(store, tenant, shared, raw_file_id=file_id)
+    return store, ids
+
+
+def test_the_document_tools_read_only_what_the_turn_names() -> None:
+    """The same bytes are a library document too; the document tools must not widen the turn."""
+    from ar_domain.agents.access import Actor
+    from ar_domain.documents.library import DocumentLibrary, turn_library_scope
+
+    tenant, user = uuid.uuid4(), uuid.uuid4()
+    store, ids = _library_store(tenant, user)
+    actor = Actor(tenant, user, frozenset({"chat:use"}))
+    limited: dict[str, object] = {
+        "id": uuid.uuid4(),
+        "request": {"document_ids": [str(ids["knowledge-a"]), str(ids["knowledge-b"])]},
+    }
+    assert turn_library_scope(store, limited) == {str(ids["library-a"]), str(ids["library-b"])}
+    library = DocumentLibrary.for_run(store, limited)
+    rows = store.library_documents  # type: ignore[attr-defined]
+    assert library._visible(actor, rows[ids["library-a"]])
+    assert not library._visible(actor, rows[ids["library-c"]]), "the owner's other document"
+    listed = {str(row["id"]) for row in library._scoped(actor, "library", limited)}
+    assert listed == {str(ids["library-a"]), str(ids["library-b"])}
+
+
+def test_a_turn_with_no_list_leaves_the_document_tools_as_they_were() -> None:
+    from ar_domain.agents.access import Actor
+    from ar_domain.documents.library import DocumentLibrary, turn_library_scope
+
+    tenant, user = uuid.uuid4(), uuid.uuid4()
+    store, ids = _library_store(tenant, user)
+    actor = Actor(tenant, user, frozenset({"chat:use"}))
+    run: dict[str, object] = {"id": uuid.uuid4()}
+    assert turn_library_scope(store, run) is None
+    library = DocumentLibrary.for_run(store, run)
+    assert library._visible(actor, store.library_documents[ids["library-c"]])  # type: ignore[attr-defined]
+    assert len(library._scoped(actor, "library", run)) == 3
+
+
+def test_a_file_the_turn_attached_stays_readable_beside_the_named_documents() -> None:
+    from ar_domain.documents.library import turn_library_scope
+
+    tenant, user = uuid.uuid4(), uuid.uuid4()
+    store, ids = _library_store(tenant, user)
+    run: dict[str, object] = {
+        "id": uuid.uuid4(),
+        "request": {
+            "document_ids": [str(ids["knowledge-a"])],
+            "file_ids": [str(ids["file-c"])],
+        },
+    }
+    assert turn_library_scope(store, run) == {str(ids["library-a"]), str(ids["library-c"])}
