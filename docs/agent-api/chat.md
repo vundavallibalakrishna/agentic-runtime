@@ -52,7 +52,8 @@ curl -s {{BASE_URL}}/v1/agents/{{AGENT_SLUG}}/conversations/$CONVERSATION_ID/mes
 - `collectionIds` points the turn at whole knowledge bases.
 - `documentIds` limits the turn to some documents of a knowledge base: the ids that adding
   a file to a collection returned. The answer draws on those documents and no others, in
-  the search made before the answer and in any search the agent makes itself. Use it when
+  the search made before the answer, in any search the agent makes itself, and in the
+  agent's document tools (list, search, read, compare). Use it when
   your own application decides which documents a person may ask about: check the person's
   access on your side, then name the documents. A document the caller cannot read, or one
   that does not exist, refuses the message with `404`. One message names at most 2,000

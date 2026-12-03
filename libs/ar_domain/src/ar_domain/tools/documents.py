@@ -37,7 +37,7 @@ def dispatch_documents(  # noqa: PLR0911, PLR0912
         result = extra(store, arguments)
         if isinstance(result, dict):
             return result
-    library = DocumentLibrary(store)
+    library = DocumentLibrary.for_run(store, _run(store, arguments))
     arguments = _with_alias(store, arguments)
     actor = _actor(arguments)
     if actor is None:

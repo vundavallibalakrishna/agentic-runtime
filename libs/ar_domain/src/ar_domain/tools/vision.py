@@ -29,7 +29,10 @@ def dispatch_image(  # noqa: PLR0911
     page = arguments.get("page")
     if document_id and page not in {None, ""}:
         try:
-            data, filename, media = _page_image(store, actor, document_id, page)
+            run = getattr(store, "runs", {}).get(arguments.get("_run_id"))
+            data, filename, media = _page_image(
+                store, actor, document_id, page, run if isinstance(run, dict) else None
+            )
         except ArError as exc:
             return _error(exc.code.value, exc.detail)
     else:
@@ -68,7 +71,11 @@ def _what_next(exc: VisionError) -> str:
 
 
 def _page_image(
-    store: Any, actor: object, document_id: str, page: object
+    store: Any,
+    actor: object,
+    document_id: str,
+    page: object,
+    run: dict[str, object] | None = None,
 ) -> tuple[bytes, str, str]:
     """Render one page of a stored document for the vision model."""
     import uuid  # noqa: PLC0415
@@ -80,7 +87,7 @@ def _page_image(
         number = int(str(page))
     except (TypeError, ValueError) as exc:
         raise ValidationFailedError("page must be a number.") from exc
-    library = DocumentLibrary(store)
+    library = DocumentLibrary.for_run(store, run)
     try:
         original = library.original(actor, uuid.UUID(document_id))  # type: ignore[arg-type]
     except ValueError as exc:

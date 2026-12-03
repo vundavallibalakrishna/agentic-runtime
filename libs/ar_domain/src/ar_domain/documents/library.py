@@ -251,9 +251,16 @@ def _install_library_row(store: Any, row: dict[str, object]) -> None:
 class DocumentLibrary:
     """Ingest and read documents for one process. Postgres is updated on flush."""
 
-    def __init__(self, store: Any) -> None:
+    def __init__(self, store: Any, *, within: set[str] | None = None) -> None:
         self.store = store
+        # The library documents a turn is limited to, by id. None means no limit.
+        self._within = within
         self._ensure()
+
+    @classmethod
+    def for_run(cls, store: Any, run: dict[str, object] | None) -> DocumentLibrary:
+        """The library as one run may read it: held to the documents its turn names."""
+        return cls(store, within=turn_library_scope(store, run))
 
     def ingest(
         self,
@@ -1052,7 +1059,9 @@ class DocumentLibrary:
         rows = [
             row
             for row in self.store.library_documents.values()
-            if isinstance(row, dict) and row.get("tenant_id") == actor.tenant_id
+            if isinstance(row, dict)
+            and row.get("tenant_id") == actor.tenant_id
+            and (self._within is None or str(row.get("id")) in self._within)
         ]
         if scope == "library":
             return rows
@@ -1112,6 +1121,8 @@ class DocumentLibrary:
     def _visible(self, actor: Actor, row: object) -> bool:
         """The owner, or a user of a published agent whose default files name this file."""
         if not isinstance(row, dict) or row.get("tenant_id") != actor.tenant_id:
+            return False
+        if self._within is not None and str(row.get("id")) not in self._within:
             return False
         if row.get("owner_user_id") == actor.user_id:
             return True
@@ -1485,6 +1496,45 @@ def _cursor_index(cursor: str) -> int:
         except ValueError:
             return 0
     return 0
+
+
+def turn_library_scope(store: Any, run: dict[str, object] | None) -> set[str] | None:
+    """The library documents a run may read when its turn names ``documentIds``.
+
+    A turn limited to some knowledge documents reads those and no others, whichever tool
+    the agent reaches for: the same bytes are also a library document, and the document
+    tools would otherwise read every one the caller owns. The limit covers the library
+    documents holding those bytes, and the files the turn itself attached. None when the
+    turn names no documents.
+    """
+    from ar_domain.documents.binding import scoped_documents  # noqa: PLC0415
+
+    scope = scoped_documents(store, run)
+    if not scope:
+        return None
+    knowledge = getattr(store, "knowledge_documents", {})
+    files = getattr(store, "files", {})
+    named = [knowledge.get(item) for item in scope] if isinstance(knowledge, dict) else []
+    turn_files = _turn_file_ids(store, run)
+    allowed: set[str] = set()
+    library = getattr(store, "library_documents", {})
+    for row in library.values() if isinstance(library, dict) else []:
+        if not isinstance(row, dict):
+            continue
+        digest = str(row.get("content_hash") or "")
+        if digest and any(
+            isinstance(doc, dict) and _holds_hash(files, doc, digest) for doc in named
+        ):
+            allowed.add(str(row.get("id")))
+            continue
+        meta_ids = {
+            str(key)
+            for key, meta in (files.items() if isinstance(files, dict) else [])
+            if isinstance(meta, dict) and digest and str(meta.get("sha256") or "") == digest
+        }
+        if meta_ids & turn_files:
+            allowed.add(str(row.get("id")))
+    return allowed
 
 
 def _turn_file_ids(store: Any, run: dict[str, object] | None) -> set[str]:
