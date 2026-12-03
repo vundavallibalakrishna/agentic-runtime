@@ -276,6 +276,7 @@ Default = value when unset (dev-oriented); `(required)` = startup fails without 
 | `AR_SMTP_USERNAME` | (empty) | SMTP auth user | [spec 20](../03-specs/20-notifications-events.md) |
 | `AR_SSE_MAX_PER_USER` | `20` | Concurrent SSE streams per user | [spec 01](../03-specs/01-api-bff.md) |
 | `AR_TRUSTED_PROXY_CIDRS` | `127.0.0.0/8,::1/128` | The proxies in front of the API (the web app, an ingress), as CIDRs. A request from one of them is counted against the visitor named in `X-Forwarded-For`; any other request is counted against its own address | [spec 16 §7](../03-specs/16-channels.md) |
+| `AR_TURN_DOCUMENT_LIMIT` | `2000` | The most knowledge documents one message may be limited to with `documentIds`. A longer list is refused | [chat](../agent-api/chat.md) |
 | `AR_STEP_UP_TTL_S` | `600` | Step-up validity | [spec 01](../03-specs/01-api-bff.md), [spec 09](../03-specs/09-policy-approvals.md) |
 | `AR_TABLE_MAX_ROWS` | `1000000` | The most rows of one table file (CSV, TSV, JSON or a sheet of an xlsx) the table tools read. A longer file is refused, never read in part. Rows are held in the in-process query engine while one statement runs | [OQ-152](../open-questions.md) |
 | `AR_TEMPORAL_ADDRESS` | `localhost:7233` | Temporal frontend host:port. `/readyz` always checks it. A turn is not run in the API process when the worker cannot take it (`interrupted` / `not_resumed`) | [spec 01](../03-specs/01-api-bff.md), [spec 07](../03-specs/07-agent-runtime.md) |

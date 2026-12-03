@@ -10,13 +10,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ar_common.errors import ArError, ErrorCode, NotFoundError
+from ar_common.settings import get_settings
 from ar_domain.agents.access import Actor
 from ar_domain.audit.memory import remember
 from ar_domain.documents.strategy import NamedText, estimate_tokens
 from ar_domain.documents.templates import apply_template, resolve_template
 from ar_domain.files.logic import FileView, can_read_file
 from ar_domain.knowledge.access import can_see
-from ar_domain.runs.request import ask
+from ar_domain.runs.request import ask, asked
 
 if TYPE_CHECKING:
     import uuid
@@ -30,6 +31,7 @@ def bind_turn(
     attachment_ids: list[uuid.UUID],
     file_ids: list[uuid.UUID],
     collection_ids: list[uuid.UUID],
+    document_ids: list[uuid.UUID] | None = None,
     instruction: str,
     task_template: str,
     items: list[object],
@@ -42,6 +44,7 @@ def bind_turn(
     for file_id in files:
         _require_file(store, tenant_id, user_id, file_id, definition)
     _collections(store, tenant_id, user_id, collection_ids)
+    _documents(store, tenant_id, user_id, list(document_ids or []))
     named = _named(store, tenant_id, files, context_window)
     template = resolve_template(definition, task_template) if task_template.strip() else None
     text, chosen_items, schema = apply_template(
@@ -63,12 +66,15 @@ def remember_task(
     collection_ids: list[uuid.UUID],
     items: list[object],
     template_id: str = "",
+    document_ids: list[uuid.UUID] | None = None,
 ) -> None:
-    """Store the turn's files, collections, checklist and template."""
+    """Store the turn's files, collections, documents, checklist and template."""
     ask(run, "task_template", template_id)
     ask(run, "items", [_item(item) for item in items])
     ask(run, "collection_ids", [str(item) for item in collection_ids])
     ask(run, "file_ids", [str(item) for item in file_ids])
+    if document_ids:
+        ask(run, "document_ids", [str(item) for item in document_ids])
     sizes = []
     files = getattr(store, "files", {})
     for file_id in file_ids:
@@ -85,6 +91,7 @@ def remember_task(
         detail={
             "fileIds": [str(item) for item in file_ids],
             "collectionIds": [str(item) for item in collection_ids],
+            "documentCount": len(document_ids or []),
             "taskTemplate": template_id,
             "bytes": sizes,
         },
@@ -224,8 +231,6 @@ def turn_has_documents(
     store: Any, run: dict[str, object], definition: dict[str, object] | None
 ) -> bool:
     """True when this turn has files, collections, or the agent's default files."""
-    from ar_domain.runs.request import asked  # noqa: PLC0415
-
     if asked(run, "file_ids") or asked(run, "collection_ids"):
         return True
     if _agent_file_ids(definition):
@@ -259,6 +264,64 @@ def _collections(
         if not isinstance(row, dict) or not can_see(actor, row):
             raise NotFoundError("collection not found")
     return collection_ids
+
+
+def _documents(
+    store: Any,
+    tenant_id: uuid.UUID,
+    user_id: uuid.UUID,
+    document_ids: list[uuid.UUID],
+) -> list[uuid.UUID]:
+    """Check the knowledge documents a turn is limited to.
+
+    Each must be a document of the tenant in a collection the person can see. One that is
+    not is answered like one that does not exist. The list is bounded
+    (``AR_TURN_DOCUMENT_LIMIT``), because it becomes a filter on every search of the turn.
+    """
+    if not document_ids:
+        return document_ids
+    limit = get_settings().turn_document_limit
+    if len(document_ids) > limit:
+        raise ArError(
+            ErrorCode.VALIDATION_FAILED,
+            f"a turn may name at most {limit} documents; {len(document_ids)} were given",
+        )
+    documents = getattr(store, "knowledge_documents", {})
+    collections = getattr(store, "knowledge_collections", {})
+    actor = Actor(tenant_id, user_id, frozenset({"chat:use", "knowledge:read"}))
+    seen: dict[object, bool] = {}
+    for document_id in document_ids:
+        row = documents.get(document_id) if isinstance(documents, dict) else None
+        if (
+            not isinstance(row, dict)
+            or row.get("tenant_id") != tenant_id
+            or row.get("status") == "deleted"
+        ):
+            raise NotFoundError("document not found")
+        collection_id = row.get("collection_id")
+        if collection_id not in seen:
+            collection = collections.get(collection_id) if isinstance(collections, dict) else None
+            seen[collection_id] = isinstance(collection, dict) and can_see(actor, collection)
+        if not seen[collection_id]:
+            raise NotFoundError("document not found")
+    return document_ids
+
+
+def scoped_documents(store: Any, run: dict[str, object] | None) -> list[uuid.UUID]:
+    """The knowledge documents this run's turn is limited to. Empty means no limit."""
+    import uuid as ids  # noqa: PLC0415
+
+    raw = asked(run, "document_ids") if isinstance(run, dict) else None
+    if not isinstance(raw, list):
+        return []
+    found = []
+    for item in raw:
+        try:
+            found.append(ids.UUID(str(item)))
+        except ValueError:
+            continue
+    del store
+    return found
 
 
 def _named(

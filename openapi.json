@@ -24163,6 +24163,14 @@
             "type": "array",
             "title": "Collectionids"
           },
+          "documentIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Documentids"
+          },
           "taskTemplate": {
             "anyOf": [
               {
@@ -25667,6 +25675,14 @@
             "type": "array",
             "title": "Collectionids"
           },
+          "documentIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Documentids"
+          },
           "taskTemplate": {
             "anyOf": [
               {
@@ -25839,6 +25855,14 @@
             },
             "type": "array",
             "title": "Collectionids"
+          },
+          "documentIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Documentids"
           },
           "taskTemplate": {
             "anyOf": [

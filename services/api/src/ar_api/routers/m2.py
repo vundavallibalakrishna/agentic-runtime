@@ -1,7 +1,7 @@
 """Chat, models, agents, files and runs. Specs 04, 05, 06, 13."""
 
 import uuid
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
@@ -9,7 +9,7 @@ from pydantic import Field
 from temporalio.service import RPCError
 
 from ar_api.actors import actor_from
-from ar_api.deps import ConversationPagesDep, expose, require_permission
+from ar_api.deps import ConversationPagesDep, IdentityDep, expose, require_permission
 from ar_common.errors import ArError, ConflictError, ErrorCode, NotFoundError, UnavailableError
 from ar_common.sandboxkit import download_headers
 from ar_common.settings import cursor_secret_text
@@ -117,6 +117,8 @@ class MessageBody(ApiModel):
     attachment_ids: list[uuid.UUID] = Field(default_factory=list)
     file_ids: list[uuid.UUID] = Field(default_factory=list)
     collection_ids: list[uuid.UUID] = Field(default_factory=list)
+    # Knowledge documents the turn may draw on, and no others. Empty means no limit.
+    document_ids: list[uuid.UUID] = Field(default_factory=list)
     task_template: str | None = None
     items: list[MessageItem | str] = Field(default_factory=list)
     research_mode: bool = False
@@ -148,6 +150,8 @@ class RunBody(ApiModel):
     attachment_ids: list[uuid.UUID] = Field(default_factory=list)
     file_ids: list[uuid.UUID] = Field(default_factory=list)
     collection_ids: list[uuid.UUID] = Field(default_factory=list)
+    # Knowledge documents the turn may draw on, and no others. Empty means no limit.
+    document_ids: list[uuid.UUID] = Field(default_factory=list)
     task_template: str | None = None
     items: list[MessageItem | str] = Field(default_factory=list)
     response_format: dict[str, object] | None = None
@@ -683,6 +687,7 @@ async def post_message(
         attachment_ids=body.attachment_ids,
         file_ids=body.file_ids,
         collection_ids=body.collection_ids,
+        document_ids=body.document_ids,
         task_template=body.task_template or "",
         items=[item.model_dump() if isinstance(item, MessageItem) else item for item in body.items],
         schedule=not await_runs,
@@ -972,12 +977,34 @@ async def list_runs(
     return await _list_page(pages, query, "runs")
 
 
+async def _may_act_for(identity: Any, principal: Principal, user_id: uuid.UUID) -> bool:
+    """Whether this caller may start a run as another person.
+
+    Only a service account whose own record allows it (set by an administrator), and only
+    for an active person of the same workspace. What the request says is not enough: any
+    key could say it.
+    """
+    if principal.kind != "service_account":
+        return False
+    try:
+        account = await identity.store.get_service_account(uuid.UUID(principal.id))
+    except ValueError:
+        return False
+    if account is None or account.status != "active" or not account.allow_on_behalf_of:
+        return False
+    person = await identity.store.get_user(user_id)
+    return person is not None and person.status == "active"
+
+
 @router.post(
     "/api/v1/runs", status_code=202, dependencies=[Depends(require_permission("chat:use"))]
 )
 @expose(public=False, permission="chat:use")
-async def create_run(body: RunBody, request: Request) -> dict[str, object]:
+async def create_run(body: RunBody, request: Request, identity: IdentityDep) -> dict[str, object]:
     principal = _principal(request)
+    allowed = body.allow_on_behalf_of
+    if body.on_behalf_of_user_id is not None:
+        allowed = allowed and await _may_act_for(identity, principal, body.on_behalf_of_user_id)
     return _chat(request).create_api_run(
         _tenant(principal),
         uuid.UUID(principal.id),
@@ -985,11 +1012,12 @@ async def create_run(body: RunBody, request: Request) -> dict[str, object]:
         body.text,
         callback_url=body.callback_url,
         on_behalf_of=body.on_behalf_of_user_id,
-        allow_on_behalf=body.allow_on_behalf_of,
+        allow_on_behalf=allowed,
         permissions=sorted(principal.permissions),
         attachment_ids=body.attachment_ids,
         file_ids=body.file_ids,
         collection_ids=body.collection_ids,
+        document_ids=body.document_ids,
         task_template=body.task_template or "",
         items=[item.model_dump() if isinstance(item, MessageItem) else item for item in body.items],
         response_format=body.response_format,

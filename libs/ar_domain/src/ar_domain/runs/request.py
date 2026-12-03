@@ -20,6 +20,7 @@ OPTIONS = frozenset(
         "items",
         "collection_ids",
         "file_ids",
+        "document_ids",
     }
 )
 

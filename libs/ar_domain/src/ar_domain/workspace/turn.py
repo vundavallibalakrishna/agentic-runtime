@@ -137,6 +137,20 @@ async def _retrieve(
 
     named = asked(run, "collection_ids")
     slugs = _collection_slugs(definition)
+    from ar_domain.documents.binding import scoped_documents  # noqa: PLC0415
+
+    # A turn limited to some documents searches the collections they are in, when it
+    # names no collection itself, and nothing outside those documents.
+    scope = scoped_documents(store, run)
+    if scope and not named:
+        documents = getattr(store, "knowledge_documents", {})
+        named = list(
+            {
+                str(row.get("collection_id"))
+                for row in (documents.get(item) for item in scope)
+                if isinstance(row, dict)
+            }
+        )
     ids = [
         row["id"]
         for row in getattr(store, "knowledge_collections", {}).values()
@@ -184,6 +198,7 @@ async def _retrieve(
             whole_page_passages=whole_page_passages(definition, room),
             front_passages=front_passages(definition, room),
             pinned_documents=_pinned_documents(definition),
+            document_ids=scope or None,
         )
     except (EmbeddingUnconfiguredError, EmbeddingFailedError) as exc:
         detail = str(exc.detail or exc)

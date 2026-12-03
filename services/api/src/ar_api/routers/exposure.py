@@ -65,6 +65,8 @@ class SendBody(ApiModel):
     attachment_ids: list[uuid.UUID] = Field(default_factory=list)
     file_ids: list[uuid.UUID] = Field(default_factory=list)
     collection_ids: list[uuid.UUID] = Field(default_factory=list)
+    # Knowledge documents the turn may draw on, and no others. Empty means no limit.
+    document_ids: list[uuid.UUID] = Field(default_factory=list)
     task_template: str | None = None
     items: list[TaskItem | str] = Field(default_factory=list)
     response_format: dict[str, object] | None = None
@@ -418,6 +420,7 @@ async def send_external_message(  # noqa: PLR0917
         suggest_followups=body.suggest_followups,
         file_ids=body.file_ids,
         collection_ids=body.collection_ids,
+        document_ids=body.document_ids,
         task_template=body.task_template or "",
         items=[item.model_dump() if isinstance(item, TaskItem) else item for item in body.items],
         wait=body.wait,
@@ -465,6 +468,7 @@ async def run_agent_once(
         suggest_followups=body.suggest_followups,
         file_ids=body.file_ids,
         collection_ids=body.collection_ids,
+        document_ids=body.document_ids,
         task_template=body.task_template or "",
         items=[item.model_dump() if isinstance(item, TaskItem) else item for item in body.items],
         wait=body.wait,

@@ -1653,6 +1653,7 @@ class ChatBehaviour:
         attachment_ids: list[uuid.UUID] | None = None,
         file_ids: list[uuid.UUID] | None = None,
         collection_ids: list[uuid.UUID] | None = None,
+        document_ids: list[uuid.UUID] | None = None,
         task_template: str = "",
         items: list[object] | None = None,
         parent_message_id: uuid.UUID | None = None,
@@ -1678,7 +1679,12 @@ class ChatBehaviour:
         # be saved without its run and fail the whole unit's save.
         self._assert_run_capacity(tenant_id)
         explicit = bool(
-            file_ids or collection_ids or items or task_template.strip() or attachment_ids
+            file_ids
+            or collection_ids
+            or document_ids
+            or items
+            or task_template.strip()
+            or attachment_ids
         )
         bound = list(attachment_ids or [])
         facts = None
@@ -1707,6 +1713,7 @@ class ChatBehaviour:
                 attachment_ids=list(attachment_ids or []),
                 file_ids=list(file_ids or []),
                 collection_ids=list(collection_ids or []),
+                document_ids=list(document_ids or []),
                 instruction=text,
                 task_template=task_template,
                 items=list(items or []),
@@ -1789,6 +1796,7 @@ class ChatBehaviour:
                 collection_ids=list(collection_ids or []),
                 items=chosen_items,
                 template_id=template_id,
+                document_ids=list(document_ids or []),
             )
             run["document_facts"] = [
                 {
@@ -3536,6 +3544,7 @@ class ChatBehaviour:
         attachment_ids: list[uuid.UUID] | None = None,
         file_ids: list[uuid.UUID] | None = None,
         collection_ids: list[uuid.UUID] | None = None,
+        document_ids: list[uuid.UUID] | None = None,
         task_template: str = "",
         items: list[object] | None = None,
         response_format: dict[str, object] | None = None,
@@ -3553,6 +3562,7 @@ class ChatBehaviour:
             attachment_ids=attachment_ids,
             file_ids=file_ids,
             collection_ids=collection_ids,
+            document_ids=document_ids,
             task_template=task_template,
             items=items,
             response_format=response_format,
@@ -3560,6 +3570,19 @@ class ChatBehaviour:
         run = self.runs[uuid.UUID(str(posted["run"]["id"]))]  # type: ignore[index]
         run["trigger"] = "api"
         run["callback_url"] = callback_url
+        if on_behalf_of is not None:
+            from ar_domain.audit.actions import AuditAction  # noqa: PLC0415
+            from ar_domain.audit.memory import remember  # noqa: PLC0415
+
+            remember(
+                self,
+                tenant_id=tenant_id,
+                actor_id=user_id,
+                action=AuditAction.RUN_STARTED_ON_BEHALF_OF,
+                target_type="run",
+                target_id=run.get("id"),
+                detail={"onBehalfOfUserId": str(on_behalf_of)},
+            )
         return posted
 
     def regenerate(
