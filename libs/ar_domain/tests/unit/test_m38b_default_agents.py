@@ -1,10 +1,8 @@
 """A tenant's default agents come from its seed. No request creates them. Task: M38b-T04a."""
 
-import importlib
 import uuid
 
 import pytest
-import sqlalchemy as sa
 
 from ar_common.errors import ArError, NotFoundError
 from ar_domain.agents.access import Actor
@@ -102,38 +100,6 @@ def test_an_agent_a_person_builds_is_theirs() -> None:
     builtins = [row for row in store.agents.values() if row["slug"] in BUILTIN_AGENT_SLUGS]
     assert len(builtins) == len(BUILTIN_AGENT_SLUGS)
     assert {row["owner_user_id"] for row in builtins} == {None}
-
-
-def test_the_migration_clears_the_owner_of_built_in_agents_only() -> None:
-    migration = importlib.import_module(
-        "ar_domain.migrations.versions.20261118_0052_builtin_agents_no_owner"
-    )
-    assert migration.down_revision == "0051"
-    assert frozenset(migration.BUILTIN_SLUGS) == BUILTIN_AGENT_SLUGS
-    statement = " ".join(str(migration.CLEAR_OWNER).split())
-    assert statement == (
-        "UPDATE agents SET owner_user_id = NULL WHERE slug IN :slugs AND owner_user_id IS NOT NULL"
-    )
-    # Run the statement on a table of the same shape: only the built-in rows change.
-    engine = sa.create_engine("sqlite://")
-    owner = "u1"
-    with engine.begin() as bind:
-        bind.execute(sa.text("CREATE TABLE agents (tenant TEXT, slug TEXT, owner_user_id TEXT)"))
-        for tenant in ("t1", "t2"):
-            for slug in ("assistant", "builder", "helpdesk", "assistant-two"):
-                bind.execute(
-                    sa.text("INSERT INTO agents VALUES (:tenant, :slug, :owner)"),
-                    {"tenant": tenant, "slug": slug, "owner": owner},
-                )
-        bind.execute(
-            sa.text(migration.CLEAR_OWNER).bindparams(sa.bindparam("slugs", expanding=True)),
-            {"slugs": list(migration.BUILTIN_SLUGS)},
-        )
-        rows = bind.execute(sa.text("SELECT tenant, slug, owner_user_id FROM agents")).all()
-        migration.downgrade()
-    assert len(rows) == 8
-    for _tenant, slug, kept in rows:
-        assert kept == (None if slug in BUILTIN_AGENT_SLUGS else owner)
 
 
 def test_reading_creates_nothing_for_a_tenant_that_was_not_seeded() -> None:

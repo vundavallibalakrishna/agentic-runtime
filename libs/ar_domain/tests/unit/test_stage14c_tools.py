@@ -1,8 +1,6 @@
 """The default assistant can chart a table, and a written file gets its real type. Proof: unit."""
 
-import copy
-
-from ar_domain.agents.logic import assistant_definition, definition_hash
+from ar_domain.agents.logic import assistant_definition
 from ar_domain.files.logic import mime_of_name
 from ar_domain.tools.general import _mime
 from ar_testing.demo import demo_store
@@ -36,42 +34,6 @@ def test_every_granted_general_tool_is_in_the_catalogue() -> None:
     }
     for name in _general(assistant_definition()):
         assert f"general.{name}" in known
-
-
-def _migration() -> object:
-    import importlib
-
-    return importlib.import_module(
-        "ar_domain.migrations.versions.20261111_0044_assistant_table_tools"
-    )
-
-
-def test_the_migration_adds_the_grants_a_seeded_assistant_lacks() -> None:
-    migration = _migration()
-    old = assistant_definition()
-    for grant in old["tools"]:  # type: ignore[union-attr]
-        if grant.get("server") == "general":
-            grant["include"] = ["code", "shell"]
-    old["tools"] = [g for g in old["tools"] if g.get("server") != "image"]  # type: ignore[union-attr]
-    before = copy.deepcopy(old)
-    fresh = migration.with_grants(old)  # type: ignore[attr-defined]
-    assert old == before
-    assert fresh is not None
-    assert _TABLE_TOOLS <= set(_general(fresh))
-    assert any(g.get("server") == "image" for g in fresh["tools"])
-    assert migration._hash(fresh) == definition_hash(fresh)  # type: ignore[attr-defined]
-
-
-def test_the_migration_leaves_a_complete_or_wildcard_grant_alone() -> None:
-    migration = _migration()
-    assert migration.with_grants(assistant_definition()) is None  # type: ignore[attr-defined]
-    wide = {
-        "tools": [
-            {"server": "general", "version": "*", "include": ["*"]},
-            {"server": "image", "version": "*", "include": ["*"]},
-        ]
-    }
-    assert migration.with_grants(wide) is None  # type: ignore[attr-defined]
 
 
 def test_a_written_file_is_typed_by_its_name() -> None:

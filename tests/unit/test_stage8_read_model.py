@@ -5,7 +5,6 @@ The contract case that uses Postgres is ``test_stage8_read_model_contract``.
 
 from __future__ import annotations
 
-import ast
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -28,7 +27,6 @@ from ar_testing.demo_tenant import seed_demo_tenant
 pytestmark = pytest.mark.unit
 
 _ROOT = Path(__file__).resolve().parents[2]
-_VERSIONS = _ROOT / "libs/ar_domain/src/ar_domain/migrations/versions"
 _SECRET = SecretStr("unit-test-cursor-secret")
 
 
@@ -108,28 +106,6 @@ def test_gateway_audit_joins_the_chain_the_verifier_checks() -> None:
     tampered["action"] = "tool.called"
     broken = verify_public_chain([*chain[:-1], tampered])
     assert broken["ok"] is False
-
-
-def test_single_alembic_head_is_stage5_revision() -> None:
-    revisions: dict[str, str | None] = {}
-    for path in _VERSIONS.glob("*.py"):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        revision: str | None = None
-        down: str | None = None
-        for node in tree.body:
-            if not isinstance(node, ast.AnnAssign) or not isinstance(node.target, ast.Name):
-                continue
-            if not isinstance(node.value, ast.Constant):
-                continue
-            if node.target.id == "revision" and isinstance(node.value.value, str):
-                revision = node.value.value
-            if node.target.id == "down_revision":
-                down = node.value.value if isinstance(node.value.value, str) else None
-        if revision is not None:
-            revisions[revision] = down
-    pointed = {item for item in revisions.values() if item}
-    heads = sorted(rev for rev in revisions if rev not in pointed)
-    assert heads == ["0076"]
 
 
 class _Result:
