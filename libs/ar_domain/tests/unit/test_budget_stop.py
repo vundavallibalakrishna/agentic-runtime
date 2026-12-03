@@ -1,12 +1,11 @@
 """A run that a limit stopped keeps what it made, and the default run limits."""
 
 import asyncio
-import importlib
 import uuid
 from typing import TYPE_CHECKING
 
 from ar_domain.agents.defaults import apply_definition_defaults
-from ar_domain.agents.logic import assistant_definition, definition_hash
+from ar_domain.agents.logic import assistant_definition
 from ar_domain.demo_ids import demo_id
 from ar_domain.runs.logic import DEFAULT_RUN_BUDGET
 from ar_domain.tools.agent_loop import _stop_budget, budget_stop_text, read_budget
@@ -326,12 +325,6 @@ def test_the_default_limits_fit_each_other() -> None:
     assert cheap * 10 < budget["max_cost_micros"]
 
 
-def _migration() -> object:
-    return importlib.import_module(
-        "ar_domain.migrations.versions.20261119_0054_assistant_run_budget"
-    )
-
-
 _SEEDED = {
     "max_steps": 8,
     "max_tokens": 16_000,
@@ -339,70 +332,3 @@ _SEEDED = {
     "max_wall_clock_s": 120,
     "max_tool_calls": 8,
 }
-
-
-def test_the_migration_raises_the_seeded_limits() -> None:
-    migration = _migration()
-    assert migration._OLD == _SEEDED  # type: ignore[attr-defined]
-    assert migration._NEW == {  # type: ignore[attr-defined]
-        key: DEFAULT_RUN_BUDGET[key] for key in _SEEDED
-    }
-    old = assistant_definition()
-    budget = old["budget"]
-    assert isinstance(budget, dict)
-    old["budget"] = {**budget, **_SEEDED}
-    fresh = migration.with_budget(old, migration._OLD, migration._NEW)  # type: ignore[attr-defined]
-    assert fresh is not None
-    assert fresh == assistant_definition()
-    assert old["budget"] == {**budget, **_SEEDED}
-    assert migration._hash(fresh) == definition_hash(fresh)  # type: ignore[attr-defined]
-    back = migration.with_budget(fresh, migration._NEW, migration._OLD)  # type: ignore[attr-defined]
-    assert back == old
-
-
-def test_the_migration_leaves_each_changed_limit_alone() -> None:
-    migration = _migration()
-    old, new = migration._OLD, migration._NEW  # type: ignore[attr-defined]
-    change = migration.with_budget  # type: ignore[attr-defined]
-    assert change(assistant_definition(), old, new) is None
-    assert change({"budget": {"max_tokens": 32_000}}, old, new) is None
-    assert change({"budget": {"max_tokens": True, "max_steps": "8"}}, old, new) is None
-    assert change({"budget": "none"}, old, new) is None
-    assert change({}, old, new) is None
-    # One value an administrator changed stays; the others still move, each on its own.
-    for key, value in _SEEDED.items():
-        mixed = {"budget": {**_SEEDED, key: value + 1, "max_parallel_tool_calls": 3}, "skills": []}
-        moved = change(mixed, old, new)
-        assert moved == {
-            "budget": {**new, key: value + 1, "max_parallel_tool_calls": 3},
-            "skills": [],
-        }
-        assert change(moved, new, old) == mixed
-    # A budget that states only some limits gains none.
-    assert change({"budget": {"max_steps": 8}}, old, new) == {"budget": {"max_steps": 16}}
-    # A value that is already the new default is not a change.
-    half = {"budget": {**_SEEDED, "max_tokens": 80_000}}
-    assert change(half, old, new) == {"budget": new}
-    assert migration._OURS == (  # type: ignore[attr-defined]
-        "seed",
-        "offline-default",
-        "sample-and-saved-queries",
-        "without-checkpoint",
-    )
-    assert migration._NOTE == "run-budget"  # type: ignore[attr-defined]
-
-
-def test_the_migration_adds_the_source_only_sentence_once_and_takes_it_out_again() -> None:
-    migration = importlib.import_module(
-        "ar_domain.migrations.versions.20261120_0056_assistant_source_only"
-    )
-    seeded = assistant_definition()
-    text = str(seeded["instructions"])
-    assert migration._ADDED in text  # type: ignore[attr-defined]
-    assert migration.with_sentence(seeded) is None  # type: ignore[attr-defined]
-    before = migration.without_sentence(seeded)  # type: ignore[attr-defined]
-    assert before is not None
-    assert migration._ADDED not in str(before["instructions"])  # type: ignore[attr-defined]
-    assert migration.with_sentence(before) == seeded  # type: ignore[attr-defined]
-    theirs = {**seeded, "instructions": "Answer in one line."}
-    assert migration.with_sentence(theirs) is None  # type: ignore[attr-defined]

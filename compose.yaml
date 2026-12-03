@@ -4,7 +4,7 @@
 # compose.<feature>.yaml (computers, channels, opa, vault, model-gateway),
 # which starts that feature's services and tells the core where they are. List the
 # files in COMPOSE_FILE in .env. See docs/07-ops/compose.md.
-# Order: postgres, reconcile-roles, migrate, temporal-schema, temporal, apps.
+# Order: postgres, reconcile-roles, migrate, bootstrap, temporal-schema, temporal, apps.
 # Host ports except web and api bind to 127.0.0.1. See docs/07-ops/compose.md.
 name: agentic-runtime
 
@@ -59,6 +59,8 @@ x-app-env: &app-env
 
 x-app-depends: &app-depends
   migrate:
+    condition: service_completed_successfully
+  bootstrap:
     condition: service_completed_successfully
   temporal-namespace:
     condition: service_completed_successfully
@@ -144,6 +146,22 @@ services:
     environment: *app-env
     depends_on:
       reconcile-roles:
+        condition: service_completed_successfully
+
+  # The tenant, its first admin, the two built-in agents and, when the install names one,
+  # the model. It runs on every start and changes nothing once they exist. With no
+  # AR_BOOTSTRAP_ADMIN_EMAIL it does nothing.
+  bootstrap:
+    profiles: [production]
+    restart: "no"
+    logging: *logging
+    networks: [app]
+    build: { context: ., dockerfile: images/python-service.Dockerfile, args: { SERVICE: api } }
+    entrypoint: ["python", "-m", "ar_domain.bootstrap", "--if-configured"]
+    env_file: .env
+    environment: *app-env
+    depends_on:
+      migrate:
         condition: service_completed_successfully
 
   temporal-schema:

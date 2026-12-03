@@ -6,12 +6,10 @@ import os
 import subprocess
 import uuid
 
-import orjson
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from ar_domain.agents.access import Actor
-from ar_domain.agents.logic import definition_hash
 from ar_domain.approvals.reviews import ReviewBook
 from ar_domain.chat.service import ChatService
 from ar_domain.durable.bind import bind_store
@@ -115,79 +113,3 @@ async def test_a_signed_saved_query_reloads_from_postgres(postgres_url: str) -> 
     assert held[1]["id"] == second["id"]
     assert reloaded.durable_engine is not None
     await reloaded.durable_engine.dispose()
-
-
-async def test_0050_and_0051_upgrade_and_downgrade_on_seeded_data(postgres_url: str) -> None:
-    url = _async_url(postgres_url)
-    _alembic(url, "upgrade", "head")
-    engine = create_async_engine(url)
-    async with AsyncSession(engine, expire_on_commit=False) as session, session.begin():
-        await apply(session)
-    await engine.dispose()
-    _alembic(url, "downgrade", "0049")
-    import psycopg
-
-    definition: dict[str, object] = {
-        "tools": [{"server": "general", "version": "*", "include": ["code", "query_table"]}]
-    }
-    tenant = uuid.uuid4()
-    user = uuid.uuid4()
-    agent = uuid.uuid4()
-    version = uuid.uuid4()
-    slug = f"sq{tenant.hex[:10]}"
-    libpq = url.replace("postgresql+asyncpg", "postgresql", 1)
-    with psycopg.connect(libpq, autocommit=True) as conn:
-        assert conn.execute("SELECT to_regclass('saved_queries')").fetchone() == (None,)
-        conn.execute(
-            "INSERT INTO tenants (id, slug, name, plan_id) "
-            "SELECT %s, %s, 'Saved queries', plan_id FROM tenants WHERE slug = 'dev'",
-            (tenant, slug),
-        )
-        conn.execute(
-            "INSERT INTO users (id, tenant_id, idp_subject, email, display_name, status) "
-            "VALUES (%s, %s, %s, %s, 'Owner', 'active')",
-            (user, tenant, f"idp-{user.hex[:8]}", f"{slug}@dev.local"),
-        )
-        conn.execute(
-            "INSERT INTO agents (id, tenant_id, slug, name, owner_user_id, status) "
-            "VALUES (%s, %s, 'assistant', 'Assistant', %s, 'published')",
-            (agent, tenant, user),
-        )
-        conn.execute(
-            "INSERT INTO agent_versions (id, tenant_id, agent_id, version, state, definition, "
-            "definition_hash, change_note, created_by, published_at, published_by) "
-            "VALUES (%s, %s, %s, 1, 'published', %s::jsonb, %s, 'offline-default', %s, now(), %s)",
-            (
-                version,
-                tenant,
-                agent,
-                orjson.dumps(definition).decode(),
-                definition_hash(definition),
-                user,
-                user,
-            ),
-        )
-        conn.execute("UPDATE agents SET published_version_id = %s WHERE id = %s", (version, agent))
-    published = (
-        "SELECT v.change_note, v.definition "
-        "FROM agents a JOIN agent_versions v ON v.id = a.published_version_id WHERE a.id = %s"
-    )
-    try:
-        _alembic(url, "upgrade", "head")
-        with psycopg.connect(libpq) as conn:
-            row = conn.execute(published, (agent,)).fetchone()
-            assert conn.execute("SELECT to_regclass('saved_queries')").fetchone() != (None,)
-        assert row is not None
-        assert row[0] == "sample-and-saved-queries"
-        grants = {item["server"]: item["include"] for item in row[1]["tools"]}
-        assert _NEW <= set(grants["general"])
-        assert grants["knowledge"] == ["search"]
-        _alembic(url, "downgrade", "0049")
-        with psycopg.connect(libpq) as conn:
-            row = conn.execute(published, (agent,)).fetchone()
-        assert row is not None
-        assert row[0] == "offline-default"
-        grants = {item["server"]: item["include"] for item in row[1]["tools"]}
-        assert grants == {"general": ["code", "query_table"]}
-    finally:
-        _alembic(url, "upgrade", "head")

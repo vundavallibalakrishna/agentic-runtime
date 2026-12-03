@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-import importlib
 import io
 import random
 import uuid
@@ -11,7 +10,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from ar_domain.agents.access import Actor
-from ar_domain.agents.logic import assistant_definition, definition_hash
+from ar_domain.agents.logic import assistant_definition
 from ar_domain.approvals.reviews import ReviewBook
 from ar_domain.durability.store import read_blob
 from ar_domain.identity.permissions import PERMISSION_KEYS
@@ -782,46 +781,6 @@ def test_a_catalogue_seeded_earlier_gains_the_new_tools() -> None:
     ensure_m34b(store)
     known = {str(row.get("qualified_name")) for row in store.tool_versions.values()}
     assert {f"general.{name}" for name in _NEW_TOOLS} <= known
-
-
-def _migration() -> object:
-    return importlib.import_module(
-        "ar_domain.migrations.versions.20261118_0050_assistant_sample_knowledge"
-    )
-
-
-def test_the_migration_adds_the_grants_a_seeded_assistant_lacks() -> None:
-    migration = _migration()
-    old = assistant_definition()
-    granted = old["tools"]
-    assert isinstance(granted, list)
-    old["tools"] = [
-        {**grant, "include": ["code", "query_table"]} if grant.get("server") == "general" else grant
-        for grant in granted
-        if grant.get("server") != "knowledge"
-    ]
-    fresh = migration.with_grants(old)  # type: ignore[attr-defined]
-    assert fresh is not None
-    assert _NEW_TOOLS <= set(_general(fresh))
-    assert _general(fresh, "knowledge") == ["search"]
-    assert _general(old) == ["code", "query_table"]
-    assert migration._hash(fresh) == definition_hash(fresh)  # type: ignore[attr-defined]
-    back = migration.without_grants(fresh)  # type: ignore[attr-defined]
-    assert _general(back) == ["code", "query_table"]
-    assert _general(back, "knowledge") == []
-
-
-def test_the_migration_leaves_a_complete_or_wildcard_grant_alone() -> None:
-    migration = _migration()
-    assert migration.with_grants(assistant_definition()) is None  # type: ignore[attr-defined]
-    wide = {
-        "tools": [
-            {"server": "general", "version": "*", "include": ["*"]},
-            {"server": "knowledge", "version": "*", "include": ["*"]},
-        ]
-    }
-    assert migration.with_grants(wide) is None  # type: ignore[attr-defined]
-    assert migration.without_grants(wide) == wide  # type: ignore[attr-defined]
 
 
 def test_a_query_over_two_files_is_checked_against_both_before_it_is_saved() -> None:

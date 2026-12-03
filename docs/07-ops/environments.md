@@ -25,6 +25,7 @@ Default = value when unset (dev-oriented); `(required)` = startup fails without 
 
 | Variable | Default | Description | Defined in |
 |---|---|---|---|
+| `AR_ACME_EMAIL` | (empty) | Single-node HTTPS: the address Let's Encrypt sends certificate notices to. Read by the Caddy container only | [compose](compose.md#3b-first-install-on-a-server) |
 | `AR_ACTIVITY_HEARTBEAT_THROTTLE_S` | `2` | How often, at most, a worker reports a running activity to Temporal. A stop reaches an activity with that report, so this is how long a reply keeps being written after a person presses Stop. Temporal's own default would be 24 seconds here | [spec 07](../03-specs/07-agent-runtime.md) |
 | `AR_API_INTERNAL_URL` | `http://api:8000` | Internal base URL of `api` (used by web server-side and channels) | [spec 16](../03-specs/16-channels.md), [spec 19](../03-specs/19-web-app.md) |
 | `AR_APPROVAL_NOTIFY_EMAIL` | empty | Extra mailbox that receives approval mail, in addition to the approvers named by the policy. Empty sends only to those approvers | [spec 09](../03-specs/09-policy-approvals.md) |
@@ -34,6 +35,15 @@ Default = value when unset (dev-oriented); `(required)` = startup fails without 
 | `AR_AUTH_MODE` | empty (`password` in dev and ci, `oidc` otherwise) | `password` or `oidc`. Password is not the Helm default | [ADR-0031](../02-architecture/adr/ADR-0031-oidc-production-identity.md) |
 | `AR_BILLING_CURRENCY` | `INR` | Currency of platform model prices and the default `tenants.billing_currency` | [spec 17](../03-specs/17-audit-usage-metering.md) |
 | `AR_BOOTSTRAP_ADMIN_EMAIL` | (required in single_tenant) | First tenant_admin; receives the invitation | [deployment-modes](../00-overview/deployment-modes.md) |
+| `AR_BOOTSTRAP_ADMIN_NAME` | (empty) | Full name of the first admin. Empty uses the part of the address before `@` | [compose](compose.md#3b-first-install-on-a-server) |
+| `AR_BOOTSTRAP_ADMIN_PASSWORD` | (empty) | Password the first admin is created with. Used once: a person who exists keeps theirs. `generate` in the single-node `.env` is replaced by a made password on the first run | [compose](compose.md#3b-first-install-on-a-server) |
+| `AR_BOOTSTRAP_MODEL_API_KEY` | (empty) | Key of the endpoint in `AR_BOOTSTRAP_MODEL_BASE_URL`. Stored encrypted for the tenant, as a key entered on the Models screen is | [compose](compose.md#3b-first-install-on-a-server) |
+| `AR_BOOTSTRAP_MODEL_BASE_URL` | (empty) | An OpenAI-compatible model endpoint the bootstrap connects for the tenant when the tenant has no provider. Empty: no model is connected and the admin adds one in the product | [compose](compose.md#3b-first-install-on-a-server) |
+| `AR_BOOTSTRAP_MODEL_CHAT` | (required with the base URL) | Id of the model that answers. Aliases `reasoning` and `fast` point at it | [compose](compose.md#3b-first-install-on-a-server) |
+| `AR_BOOTSTRAP_MODEL_EMBED` | (empty) | Id of the embedding model. Alias `embed` points at it. Empty: knowledge and memory wait for an embedding model | [compose](compose.md#3b-first-install-on-a-server) |
+| `AR_BOOTSTRAP_MODEL_EMBED_DIMENSIONS` | (empty) | Vector length to ask the embedding model for. Empty uses the model's own | [compose](compose.md#3b-first-install-on-a-server) |
+| `AR_BOOTSTRAP_MODEL_PROVIDER_KIND` | `openai_compatible` | Kind of the provider the bootstrap makes | [compose](compose.md#3b-first-install-on-a-server) |
+| `AR_BOOTSTRAP_MODEL_PROVIDER_NAME` | the endpoint's host | Name of the provider the bootstrap makes | [compose](compose.md#3b-first-install-on-a-server) |
 | `AR_BOOTSTRAP_TENANT_NAME` | `Default` | Single-tenant mode: display name of the bootstrap tenant | [deployment-modes](../00-overview/deployment-modes.md) |
 | `AR_BOOTSTRAP_TENANT_SLUG` | (empty) | The tenant this install serves. The bootstrap Job creates a tenant with this slug (`default` when empty). Every process attaches to the tenant with this slug, read from the `tenants` table; when empty it attaches to the only tenant there is, and waits when there is none or more than one | [deployment-modes](../00-overview/deployment-modes.md), [spec 02](../03-specs/02-identity-tenancy.md) |
 | `AR_CA_BUNDLE` | empty | Path of a PEM file added to outbound TLS trust, for a private certificate authority. `SSL_CERT_FILE` is used when this is empty. A customer database in `verify-ca` or `verify-full` uses this file when the URL does not set `sslrootcert`. | [egress](egress-closed.md) |
@@ -71,6 +81,11 @@ Default = value when unset (dev-oriented); `(required)` = startup fails without 
 | `AR_DOCUMENT_ALIGN_LEXICAL` | `0.5` | Minimum word overlap before two headings are paired. | [document tasks](../09-plan/document-tasks.md) |
 | `AR_DOCUMENT_ASK_MAX_TOKENS` | `1800` | Output tokens one document model call may ask for. | [document tasks](../09-plan/document-tasks.md) |
 | `AR_DOCUMENT_EXTRACT_TIMEOUT_S` | `900` | How long `documents.extract` may run. Allowed range 1–7200. The gateway's run limit, the runtime HTTP client (plus `AR_TOOL_GATEWAY_GRACE_S`), the step activity timeout, and an approved resume use this when it is longer than the stored tool timeout. | [document tasks](../09-plan/document-tasks.md) |
+| `AR_DOMAIN` | (required with `compose.tls.yaml`) | Single-node HTTPS: the host name people open and the certificate is issued for. Read by the Caddy container only | [compose](compose.md#3b-first-install-on-a-server) |
+| `AR_HTTPS_HOST_PORT` | `443` | Single-node HTTPS: host port of the HTTPS server | [compose](compose.md#3b-first-install-on-a-server) |
+| `AR_HTTP_HOST_PORT` | `80` | Single-node HTTPS: host port that redirects to HTTPS and answers the certificate challenge | [compose](compose.md#3b-first-install-on-a-server) |
+| `AR_KEYS_ENV_FILE` | the repository's `.env` | The file `scripts/dev_keys.py` fills. The install script sets it to run the generator inside a container | [compose](compose.md#3b-first-install-on-a-server) |
+| `AR_TLS` | the value of `AR_ACME_EMAIL` | Single-node HTTPS: `internal` makes the server sign its own certificate, for a name with no public DNS | [compose](compose.md#3b-first-install-on-a-server) |
 | `AR_TOOL_GATEWAY_GRACE_S` | `60` | Extra seconds the runtime waits on the tool gateway after the tool's own timeout. | [tools](../03-specs/08-tool-registry-mcp.md) |
 | `AR_DOCUMENT_CHUNK_CHARS` | `1000` | Characters in one library passage. | [document tasks](../09-plan/document-tasks.md) |
 | `AR_DOCUMENT_CHUNK_OVERLAP` | `120` | Overlap between library passages. | [document tasks](../09-plan/document-tasks.md) |

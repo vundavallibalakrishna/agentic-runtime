@@ -13,6 +13,8 @@ Docker Compose is the install. One node, one `compose.yaml`, for development and
 | Temporal schema and server | `deploy/compose/temporal/` |
 | Squid allowlist | `deploy/compose/squid/allowlist.txt` |
 | Passwords and keys | `.env`, written by `scripts/dev_keys.py` |
+| First install on a server | `deploy/single-node/install.sh` and `deploy/single-node/env.example` (section 3b) |
+| HTTPS | `compose.tls.yaml`, `deploy/compose/caddy/Caddyfile` |
 
 `scripts/dev_keys.py` fills `AR_DB_OWNER_PASSWORD`, `AR_DB_PLATFORM_PASSWORD`, `AR_DB_APP_PASSWORD`, `AR_DB_READONLY_PASSWORD`, `AR_DB_TEMPORAL_PASSWORD` and `POSTGRES_PASSWORD`. Staging and production refuse a placeholder or a role name. `AR_ENV=prod` with password sign-in needs `AR_AUTH_MODE=password` and `AR_PASSWORD_LOGIN=true`. OIDC needs `AR_OIDC_ISSUER` and `AR_OIDC_CLIENT_ID`. A model is whatever provider the tenant registers. `ar_testing.model_server` is a test double and is not a Compose service. Loopback and wildcard egress default off; a local checkout sets them in `.env`. Telemetry is off until `AR_OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 
@@ -21,6 +23,7 @@ Docker Compose is the install. One node, one `compose.yaml`, for development and
 1. `postgres` is healthy.
 2. `reconcile-roles` finishes. It creates or updates `ar_owner`, `ar_app`, `ar_platform`, `ar_readonly` and `ar_temporal`, and the `temporal` and `temporal_visibility` databases. An old volume is updated here.
 3. `migrate` finishes. It runs Alembic to head.
+3a. `bootstrap` finishes (profile `production`). With `AR_BOOTSTRAP_ADMIN_EMAIL` set it makes the plans, the system roles, the tenant, its first admin and the two built-in agents, and connects the model the install names. It runs on every start and changes nothing once they exist. With no address set it does nothing.
 4. `temporal-schema` finishes. `temporalio/admin-tools:1.32.1` applies the Postgres schema.
 5. `temporal` is healthy. One `temporalio/server:1.32.1` process uses those databases. `AR_TEMPORAL_NUM_HISTORY_SHARDS` defaults to 4 and is fixed for the life of the databases.
 6. The app services start. `/readyz` stays unready until `alembic_version` is the head.
@@ -105,13 +108,43 @@ Size a machine for the core at 4 GB of memory, and 8 GB when documents are parse
 
 Every file together is the full install. `scripts/compose_install.sh` starts the core, proves a chat turn on it, prints each container's memory, then starts every feature except computers and proves a tool call decided by OPA. The plan and the reasons are in [small-install](../09-plan/small-install.md).
 
+## 3b. First install on a server
+
+One machine with Docker (Compose 2.24 or newer), a name that points at it, and ports 80 and 443 open. Nothing else is installed on the machine.
+
+```bash
+git clone <this repository> cura-works && cd cura-works
+sh deploy/single-node/install.sh        # or: make install
+```
+
+The script makes `.env` from `deploy/single-node/env.example` and asks for what is missing: the name people open, and the first admin's email address and name. To have a model connected at first sign-in, fill block 3 of `.env` (endpoint, key, model ids) before running it; otherwise the admin adds the model on the Models screen. The script then:
+
+1. makes every password and key inside a container and writes them to `.env`;
+2. builds the images and starts the core behind HTTPS (`compose.tls.yaml`);
+3. creates the workspace, its first admin and the two built-in agents (the `bootstrap` step of section 2);
+4. waits until every service is healthy and prints the address and the admin's email.
+
+The admin's first password is the `AR_BOOTSTRAP_ADMIN_PASSWORD` line of `.env`. It is used once, to create the admin. A later run never changes the password of a person who exists; `scripts/seed_tenant.py --reset-password` does that on purpose.
+
+| Setting in `.env` | What it decides |
+|---|---|
+| `AR_DOMAIN`, `AR_ACME_EMAIL` | The name the certificate is issued for, and who gets its expiry notices. `AR_TLS=internal` makes the server sign its own certificate for a name with no public DNS |
+| `AR_BOOTSTRAP_TENANT_SLUG`, `AR_BOOTSTRAP_TENANT_NAME` | The one workspace of the install |
+| `AR_BOOTSTRAP_ADMIN_EMAIL`, `_NAME`, `_PASSWORD` | Its first admin |
+| `AR_BOOTSTRAP_MODEL_BASE_URL`, `_API_KEY`, `_CHAT`, `_EMBED` | The model endpoint, connected for the workspace when it has none |
+| `COMPOSE_FILE`, `COMPOSE_PROFILES` | Which features run (section 3a) |
+
+Keep `.env` private and back it up. Without `AR_DB_ENCRYPTION_KEYS` the stored model key and every other stored secret cannot be read.
+
+Only the HTTPS server is published. The web app, the API, the database and the file store are reached through it or not at all; downloads are streamed by the API (`AR_FILES_PROXY_DOWNLOADS=true`). Run the script again after `git pull` to update: it rebuilds, applies role and schema changes, and restarts.
+
 ## 4. Upgrade
 
 ```bash
 bash scripts/compose_upgrade.sh
 ```
 
-That pulls images, removes the one-shot role, migrate and Temporal schema containers, and starts the stack again. `reconcile-roles` runs before migrate, including on a volume created by an older init script.
+That pulls images, removes the one-shot role, migrate, bootstrap and Temporal schema containers, and starts the stack again. On a server installed with `deploy/single-node/install.sh`, run that script again instead. `reconcile-roles` runs before migrate, including on a volume created by an older init script.
 
 Do not change `AR_TEMPORAL_NUM_HISTORY_SHARDS` after the first successful Temporal start.
 

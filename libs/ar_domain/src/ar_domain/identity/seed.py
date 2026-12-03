@@ -251,11 +251,13 @@ async def ensure_admin(
     display_name: str | None = None,
     password: str | None = None,
     role_key: str = "tenant_admin",
+    reset_password: bool = False,
 ) -> str:
     """Create a tenant on plan ``self_hosted`` and its tenant-admin user when they are missing.
 
-    When ``password`` is given, the admin's sign-in password is (re)set to it: sign-in is
-    in-app, so the password is stored as an argon2id hash on the user row.
+    ``password`` is the new user's sign-in password, stored as an argon2id hash on the user
+    row. A user who already exists keeps the password they have, so running an install again
+    does not undo a password the person changed; ``reset_password`` replaces it on purpose.
     """
     tenant = await session.scalar(select(Tenant).where(Tenant.slug == slug))
     if tenant is None:
@@ -289,7 +291,7 @@ async def ensure_admin(
         )
         session.add(user)
         await session.flush()
-    elif password:
+    elif password and (reset_password or user.password_hash is None):
         user.password_hash = hash_password(password)
         user.password_set_at = utcnow()
     role = await session.scalar(select(Role).where(Role.key == role_key, Role.tenant_id.is_(None)))

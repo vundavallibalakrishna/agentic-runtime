@@ -1,6 +1,7 @@
 """Fill local secrets in .env when they are still placeholders. Spec: local-dev bootstrap."""
 
 import base64
+import os
 import secrets
 import shlex
 from pathlib import Path
@@ -13,7 +14,8 @@ from ar_common.database_roles import PLACEHOLDERS, generated_password
 from ar_common.internal_jwt import public_jwk
 
 ROOT = Path(__file__).resolve().parents[1]
-ENV = ROOT / ".env"
+# AR_KEYS_ENV_FILE names another file: the install script fills its .env from a container.
+ENV = Path(os.environ.get("AR_KEYS_ENV_FILE") or ROOT / ".env")
 
 
 def _ensure(text: str, key: str, value: str) -> str:
@@ -144,6 +146,17 @@ def _install_app_password(text: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _first_admin_password(text: str) -> str:
+    """Make the first admin's password when the install asks for one with ``generate``.
+
+    An install that leaves the line out, or writes its own password, is not touched.
+    """
+    for line in text.splitlines():
+        if line.strip() == "AR_BOOTSTRAP_ADMIN_PASSWORD=generate":
+            return _ensure(text, "AR_BOOTSTRAP_ADMIN_PASSWORD", secrets.token_urlsafe(18))
+    return text
+
+
 def main() -> None:
     private = Ed25519PrivateKey.generate()
     private_pem = private.private_bytes(
@@ -165,12 +178,13 @@ def main() -> None:
     text = _ensure_password(text, "AR_DB_READONLY_PASSWORD", generated_password())
     text = _ensure_password(text, "AR_DB_TEMPORAL_PASSWORD", generated_password())
     text = _ensure_password(text, "POSTGRES_PASSWORD", generated_password())
+    text = _first_admin_password(text)
     text = _install_app_password(text)
     escaped_pem = private_pem.replace("\n", "\\n")
     text = _ensure(text, "AR_INTERNAL_JWT_PRIVATE_KEY", shell_value(escaped_pem))
     text = ensure_jwks(quote_json_settings(text))
     ENV.write_text(text, encoding="utf-8")
-    print(f"wrote dev keys to {ENV}")
+    print(f"wrote keys to {ENV}")
 
 
 if __name__ == "__main__":
