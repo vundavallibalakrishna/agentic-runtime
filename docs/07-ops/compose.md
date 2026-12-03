@@ -148,6 +148,8 @@ That pulls images, removes the one-shot role, migrate, bootstrap and Temporal sc
 
 Do not change `AR_TEMPORAL_NUM_HISTORY_SHARDS` after the first successful Temporal start.
 
+**How long a rebuild takes.** The first build installs every dependency and is slow: about 40 minutes on a 2-core server, most of it the `ingest-worker` image, whose document-reading packages are several gigabytes. After that, each image installs its dependencies from the lock file before any source is copied, and keeps what it downloaded (`images/python-service.Dockerfile`, `images/ingest/Dockerfile`, `images/web.Dockerfile`). A change to source code repeats only the copy of the source and, for the web app, its compile. A change to `uv.lock`, a `pyproject.toml`, `pnpm-lock.yaml` or a `package.json` repeats that image's install, fetching only what changed. `docker builder prune` throws this away, and the next build is a first build again.
+
 ## 5. Backup and restore
 
 ```bash

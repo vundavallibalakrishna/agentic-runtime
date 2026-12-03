@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import re
 import uuid
 from pathlib import Path
 
@@ -273,7 +274,8 @@ def test_the_image_holds_every_template_the_product_ships() -> None:
     """The image is built from the repository, so what it copies is checked against it."""
     image = (_ROOT / "images" / "python-service.Dockerfile").read_text()
     folder = "packs/examples/task-templates"
-    assert f"COPY {folder} {folder}" in image
+    # The copy may carry flags (who owns the files); what matters is the folder it copies.
+    assert re.search(rf"^COPY(?: --\S+)* {re.escape(folder)} {re.escape(folder)}$", image, re.M)
     # Read the way the product reads them, from the folder the image copies.
     shipped = sorted(path.stem for path in (_ROOT / folder).glob("*.json"))
     assert shipped
