@@ -1,10 +1,9 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-
 import { AppShell } from "@/components/app-shell";
 import { ActionStatus, BackButton, DetailState } from "@/components/common/detail-state";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
@@ -17,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, type Session } from "@/lib/api";
 import { loadSession } from "@/lib/session";
+import { useTenantRouter } from "@/lib/use-tenant-router";
 
 import { SkillDependants, SkillHistory } from "./skill-records";
 
@@ -47,7 +47,7 @@ export function SkillEditor() {
 }
 function Editor({ skillId }: { skillId: string }) {
   const t = useTranslations("skills");
-  const router = useRouter();
+  const router = useTenantRouter();
   const [skill, setSkill] = useState<Skill | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [instructions, setInstructions] = useState("");

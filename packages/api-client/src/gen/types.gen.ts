@@ -4073,6 +4073,10 @@ export type OidcStartApiV1AuthOidcStartGetData = {
          * Next
          */
         next?: string;
+        /**
+         * Tenant
+         */
+        tenant?: string;
     };
     url: '/api/v1/auth/oidc/start';
 };

@@ -7,17 +7,16 @@ import { AuthAlert, AuthCard, AuthFooterLink } from "@/components/auth-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/lib/api";
+import { currentSlug, safeReturnTo, tenantHeaders } from "@/lib/tenant";
 
-function safeReturnTo(value: string | null): string {
-  // Only allow a local path, never an absolute URL, to avoid an open redirect.
-  if (value && value.startsWith("/") && !value.startsWith("//")) {
-    return value;
-  }
-  return "/";
+function withTenant(url: string, slug: string): string {
+  if (!slug || /[?&]tenant=/.test(url)) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}tenant=${encodeURIComponent(slug)}`;
 }
 
 export default function LoginPage() {
   const t = useTranslations("auth");
+  const select = useTranslations("select");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -26,22 +25,32 @@ export default function LoginPage() {
   const [loginUrl, setLoginUrl] = useState("/api/v1/auth/oidc/start");
   const [tenants, setTenants] = useState<{ id: string; name: string }[]>([]);
   const [tenantId, setTenantId] = useState("");
+  const [workspace, setWorkspace] = useState<{ known: boolean; name: string } | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("error") === "mfa") {
       setError(t("errorMfa"));
     }
-    void fetch("/api/v1/meta")
+    const slug = currentSlug();
+    void fetch("/api/v1/meta", { headers: tenantHeaders(slug) })
       .then((response) => response.json())
-      .then((body: { auth?: { method?: string; loginUrl?: string } }) => {
-        if (body.auth?.method === "oidc") {
-          setMethod("oidc");
-        }
-        if (body.auth?.loginUrl) {
-          setLoginUrl(body.auth.loginUrl);
-        }
-      })
+      .then(
+        (body: {
+          auth?: { method?: string; loginUrl?: string };
+          workspace?: { known?: boolean; name?: string };
+        }) => {
+          if (body.auth?.method === "oidc") {
+            setMethod("oidc");
+          }
+          // The identity provider's reply comes back without a header, so the link names
+          // the workspace.
+          setLoginUrl(withTenant(body.auth?.loginUrl || "/api/v1/auth/oidc/start", slug));
+          if (slug && body.workspace) {
+            setWorkspace({ known: body.workspace.known === true, name: body.workspace.name ?? "" });
+          }
+        },
+      )
       .catch(() => undefined);
   }, [t]);
 
@@ -50,7 +59,10 @@ export default function LoginPage() {
     setBusy(true);
     // Read return_to from the URL at submit time (client only), so the page needs no
     // useSearchParams() and can be statically prerendered.
-    const returnTo = safeReturnTo(new URLSearchParams(window.location.search).get("return_to"));
+    const returnTo = safeReturnTo(
+      new URLSearchParams(window.location.search).get("return_to"),
+      currentSlug(),
+    );
     try {
       const signed = await api<{
         ok?: boolean;
@@ -79,6 +91,17 @@ export default function LoginPage() {
     }
   }
 
+  if (workspace && !workspace.known) {
+    return (
+      <AuthCard
+        footer={<AuthFooterLink href="/select-tenant">{select("another")}</AuthFooterLink>}
+        title={t("title")}
+      >
+        <AuthAlert>{select("unknown")}</AuthAlert>
+      </AuthCard>
+    );
+  }
+
   return (
     <AuthCard
       body={method === "oidc" ? t("oidcBody") : t("body")}
@@ -89,6 +112,11 @@ export default function LoginPage() {
       }
       title={t("title")}
     >
+      {workspace?.name ? (
+        <p className="mb-5 text-center text-sm text-[var(--muted-foreground)]">
+          {t("workspace", { name: workspace.name })}
+        </p>
+      ) : null}
       {method === "oidc" ? (
         <div className="space-y-4">
           {error ? <AuthAlert>{error}</AuthAlert> : null}

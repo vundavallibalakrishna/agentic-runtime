@@ -2,13 +2,12 @@ import { createHmac, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./support/harness";
-import { SIGN_IN_PATH, signInAs } from "./support/sign-in";
+import { apiHeaders, SIGN_IN_PATH, signInAs } from "./support/sign-in";
 
 let host: Server;
 let hostOrigin = "";
 let integrationId = "";
 let appOrigin = "";
-let csrf = "";
 const signingKey = randomUUID();
 
 test.describe.configure({ mode: "serial" });
@@ -48,14 +47,13 @@ window.addEventListener('ar-widget:token-request', async event => { const data =
     maxRedirects: 0,
   });
   const storage = await request.storageState();
-  csrf = storage.cookies.find((cookie) => cookie.name === "ar_csrf")?.value ?? "";
-  const headers = { "x-csrf-token": csrf, origin: appOrigin };
+  const headers = { ...apiHeaders(storage.cookies), origin: appOrigin };
   const enabled = await request.patch("/api/v1/tenant", {
     headers,
     data: { settings: { features: { widget: true } } },
   });
   expect(enabled.ok(), await enabled.text()).toBeTruthy();
-  const catalogue = await request.get("/api/v1/agents");
+  const catalogue = await request.get("/api/v1/agents", { headers });
   const agents = await catalogue.json();
   const assistant = (agents.items ?? agents.data).find(
     (agent: { slug: string }) => agent.slug === "assistant",
@@ -81,12 +79,14 @@ test.afterAll(async ({ request }) => {
       maxRedirects: 0,
     });
     const storage = await request.storageState();
-    csrf = storage.cookies.find((cookie) => cookie.name === "ar_csrf")?.value ?? "";
+    const headers = { ...apiHeaders(storage.cookies), origin: appOrigin };
     const removed = await request.delete(`/api/v1/channel-integrations/${integrationId}`, {
-      headers: { "x-csrf-token": csrf, origin: appOrigin },
+      headers,
     });
     expect(removed.ok(), await removed.text()).toBeTruthy();
-    expect((await request.get(`/api/v1/channel-integrations/${integrationId}`)).status()).toBe(404);
+    expect(
+      (await request.get(`/api/v1/channel-integrations/${integrationId}`, { headers })).status(),
+    ).toBe(404);
   }
   if (host) await new Promise<void>((resolve) => host.close(() => resolve()));
 });
@@ -176,11 +176,10 @@ test("an administrator can configure a portal from the channel form", async ({ p
   await expect(page.locator("pre")).toContainText(`data-integration="${id}"`);
   await expect(page.locator("pre")).not.toContainText(signingKey);
   const cookies = await page.context().cookies();
-  const token = cookies.find((cookie) => cookie.name === "ar_csrf")?.value ?? "";
   expect(
     (
       await page.request.delete(`/api/v1/channel-integrations/${id}`, {
-        headers: { "x-csrf-token": token, origin: appOrigin },
+        headers: { ...apiHeaders(cookies), origin: appOrigin },
       })
     ).ok(),
   ).toBeTruthy();

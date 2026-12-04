@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./support/harness";
 
-import { signInAs } from "./support/sign-in";
+import { apiHeaders, signInAs } from "./support/sign-in";
 
 // A model that cannot answer: a provider at an address that does not exist. The spec
 // registers it as an administrator would, points a name of its own at it, and chats
@@ -9,8 +9,7 @@ import { signInAs } from "./support/sign-in";
 test("a failed run is shown as one, with its reason and a way to try again", async ({ page }) => {
   await signInAs(page, "admin@dev.local");
   const cookies = await page.context().cookies();
-  const token = cookies.find((cookie) => cookie.name === "ar_csrf")?.value ?? "";
-  const headers = { "x-csrf-token": token };
+  const headers = apiHeaders(cookies);
   const stamp = Date.now();
   const alias = `dead-${stamp}`;
   const provider = await page.request.post("/api/v1/model-providers", {

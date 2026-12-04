@@ -1,6 +1,6 @@
 """Open one Postgres unit per authenticated request and commit it with the response."""
 
-import uuid  # noqa: TC003
+import uuid
 from typing import Any  # noqa: TC003
 
 import orjson
@@ -16,6 +16,8 @@ _PROBE_PATHS = frozenset({"/healthz", "/readyz", "/metrics"})
 _HOOK_PREFIX = "/api/v1/hooks/routines/"
 _WIDGET_FRAME_PREFIX = "/api/v1/widget/integrations/"
 _WIDGET_SESSIONS = "/api/v1/widget/sessions"
+_REVIEW_PREFIX = "/api/v1/review/"
+_GUEST_PREFIX = "/api/v1/auth/guest/"
 # A session request is an id and a token. Anything larger is not one.
 _SESSION_BODY_MAX = 32_768
 _log = get_logger(__name__)
@@ -89,7 +91,7 @@ class ReadModelMiddleware:
         principal = state.get("principal") if isinstance(state, dict) else None
         path = str(scope.get("path") or "")
         tenant_id, receive = await _tenant_of_request(
-            chat, getattr(principal, "tenant_id", None), path, receive
+            scope, chat, getattr(principal, "tenant_id", None), path, receive
         )
         if tenant_id is None:
             await self.app(scope, receive, send)
@@ -139,9 +141,19 @@ class ReadModelMiddleware:
 
 
 async def _tenant_of_request(
-    chat: RepositoryReadModel, tenant_id: uuid.UUID | None, path: str, receive: Receive
+    scope: Scope,
+    chat: RepositoryReadModel,
+    tenant_id: uuid.UUID | None,
+    path: str,
+    receive: Receive,
 ) -> tuple[uuid.UUID | None, Receive]:
-    """The tenant a request acts for: its principal's, or the one its address names."""
+    """The tenant a request acts for: its principal's, or the one its address names.
+
+    A request with no sign-in still acts for one workspace when its address or its token
+    says whose it is. None of these is a way in: each names the tenant of something the
+    caller already holds (a webhook address, a widget, a signed review link), or of the
+    sign-in page the caller is on.
+    """
     if tenant_id is None and path.startswith(_HOOK_PREFIX):
         # A routine's webhook has no sign-in. Its address says whose routine it is.
         tenant_id = await chat.tenant_of_hook(path.removeprefix(_HOOK_PREFIX))
@@ -152,7 +164,30 @@ async def _tenant_of_request(
         # Nor is a visitor starting a session. The widget is named in the request.
         named, receive = await _named_widget(receive)
         tenant_id = await chat.tenant_of_widget(named)
+    if tenant_id is None and path.startswith(_REVIEW_PREFIX):
+        # A review link is signed, and its signature covers the workspace it is for.
+        tenant_id = _tenant_of_review(path.removeprefix(_REVIEW_PREFIX))
+    if tenant_id is None and path.startswith(_GUEST_PREFIX):
+        # A guest asking for a sign-in link is on one workspace's page, which the
+        # request names. With none named it is the install's only workspace.
+        from ar_api.auth.tenant_hint import slug_of_scope, tenant_named  # noqa: PLC0415
+
+        tenant_id = await tenant_named(scope["app"], slug_of_scope(scope))
     return tenant_id, receive
+
+
+def _tenant_of_review(rest: str) -> uuid.UUID | None:
+    """The workspace a review link was signed for. None when the link does not read."""
+    from ar_domain.approvals.review_link import read_review_token  # noqa: PLC0415
+
+    token = rest.split("/", 1)[0].split(":", 1)[0]
+    claims = read_review_token(token)
+    if claims is None:
+        return None
+    try:
+        return uuid.UUID(claims["tenant_id"])
+    except ValueError:
+        return None
 
 
 def _read_endpoint(scope: Scope) -> object | None:

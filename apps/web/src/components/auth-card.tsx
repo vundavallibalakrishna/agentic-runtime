@@ -1,6 +1,8 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
+import { TenantAnchor } from "@/components/tenant-link";
+
 /**
  * The one frame for every signed-out page (sign in, password reset, workspace choice,
  * guest access): a centred card with the product mark, a title and a line of help.
@@ -53,12 +55,12 @@ export function AuthCard({
 /** The link under an auth card. */
 export function AuthFooterLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a
+    <TenantAnchor
       className="font-medium text-[var(--foreground)] underline-offset-4 hover:underline"
       href={href}
     >
       {children}
-    </a>
+    </TenantAnchor>
   );
 }
 

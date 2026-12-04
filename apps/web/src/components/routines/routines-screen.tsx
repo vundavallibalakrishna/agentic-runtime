@@ -1,10 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { ActionStatus } from "@/components/common/detail-state";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
@@ -18,6 +15,7 @@ import {
   deliveryTargets,
   NO_DELIVERY,
 } from "@/components/routines/delivery-fields";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { isAvailableAgent } from "@/lib/agent-availability";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { useTenantRouter } from "@/lib/use-tenant-router";
 
 type Routine = {
   id: string;
@@ -44,7 +43,7 @@ export function RoutinesScreen() {
   const t = useTranslations("routines");
   const locale = useLocale();
   const availability = useTranslations("agentAvailability");
-  const router = useRouter();
+  const router = useTenantRouter();
   const [rows, setRows] = useState<Routine[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -304,7 +303,7 @@ export function RoutinesScreen() {
                     </p>
                   </div>
                   <Button asChild variant="outline">
-                    <Link href={`/routines/${routine.id}`}>{t("open")}</Link>
+                    <TenantLink href={`/routines/${routine.id}`}>{t("open")}</TenantLink>
                   </Button>
                 </div>
               </li>

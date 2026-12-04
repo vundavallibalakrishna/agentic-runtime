@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { NotesView, wholeGuide } from "@/components/developers/notes-view";
 import { PageHeader } from "@/components/page-header";
+import { TenantLink } from "@/components/tenant-link";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { loadSession } from "@/lib/session";
@@ -81,9 +80,9 @@ export function NotesScreen() {
           </label>
         ) : null}
         {canManageKeys ? (
-          <Link className="underline" href="/admin/developers/keys">
+          <TenantLink className="underline" href="/admin/developers/keys">
             {t("toKeys")}
-          </Link>
+          </TenantLink>
         ) : null}
         <a className="underline" href="/api/v1/openapi.json">
           {t("openapiManagement")}
@@ -91,9 +90,9 @@ export function NotesScreen() {
         <a className="underline" href="/v1/openapi.json">
           {t("openapiAgent")}
         </a>
-        <Link className="underline" href="/developer-guide">
+        <TenantLink className="underline" href="/developer-guide">
           {t("publicCopy")}
-        </Link>
+        </TenantLink>
       </div>
       <NotesView agentSlug={values.agentSlug} baseUrl={values.baseUrl} />
     </AppShell>

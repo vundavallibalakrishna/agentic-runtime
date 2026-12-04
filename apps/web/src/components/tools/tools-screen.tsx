@@ -2,12 +2,12 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { ActionStatus } from "@/components/common/detail-state";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
 import { EmptyState, ManagementLayout } from "@/components/common/management-layout";
 import { PageHeader } from "@/components/page-header";
+import { TenantAnchor } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -206,10 +206,10 @@ export function ToolsScreen() {
         <PageHeader title={t("title")} body={t("body")} />
         <div className="mb-6 flex flex-wrap gap-2">
           <Button asChild variant="outline">
-            <a href="/connections">{t("connections")}</a>
+            <TenantAnchor href="/connections">{t("connections")}</TenantAnchor>
           </Button>
           <Button asChild variant="ghost">
-            <a href="/chat?agent=desk">{t("desk")}</a>
+            <TenantAnchor href="/chat?agent=desk">{t("desk")}</TenantAnchor>
           </Button>
         </div>
         <ManagementLayout

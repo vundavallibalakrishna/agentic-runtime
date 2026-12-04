@@ -3,7 +3,6 @@
 import { client } from "@ar/api-client";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
-
 import { DetailState } from "@/components/common/detail-state";
 import { ListPagination } from "@/components/common/list-pagination";
 import { Button } from "@/components/ui/button";
@@ -11,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { TableScroll } from "@/components/ui/table";
 import { formatCount } from "@/lib/format";
 import { streamHeaders } from "@/lib/stream/reconnect";
+import { tenantHeaders } from "@/lib/tenant";
 
 type EventRow = { seq: number; type: string; ts: string; [key: string]: unknown };
 function isEvent(value: unknown): value is EventRow {
@@ -87,7 +87,7 @@ function EventPage({
           credentials: "include",
           cache: "no-store",
           signal: controller.signal,
-          headers: { Accept: "text/event-stream", ...streamHeaders(cursor) },
+          headers: { Accept: "text/event-stream", ...streamHeaders(cursor), ...tenantHeaders() },
           sseMaxRetryAttempts: 1,
           onSseError: () => {
             failed = true;

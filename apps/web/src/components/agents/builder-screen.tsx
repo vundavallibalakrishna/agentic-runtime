@@ -1,9 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
-
 import { ActionStatus, BackButton } from "@/components/common/detail-state";
 import { ReferencePicker } from "@/components/common/reference-picker";
 import { PageHeader } from "@/components/page-header";
@@ -11,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { chatAliases } from "@/lib/model-aliases";
+import { useTenantRouter } from "@/lib/use-tenant-router";
 
 import type { Definition } from "./types";
 
@@ -47,7 +46,7 @@ type SessionView = {
 export function BuilderScreen() {
   const t = useTranslations("agents");
   const detail = useTranslations("detail");
-  const router = useRouter();
+  const router = useTenantRouter();
   const [instruction, setInstruction] = useState("");
   const [followUp, setFollowUp] = useState("");
   const [sessionId, setSessionId] = useState("");

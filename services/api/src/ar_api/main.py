@@ -155,7 +155,31 @@ async def _resolve_principal(scope: object) -> object:
     if found is None:
         return None
     loader = scope["app"].state.credential_loader
-    return await loader(found[0], found[1])
+    principal = await loader(found[0], found[1])
+    return await _in_named_workspace(scope, found[0], principal)
+
+
+async def _in_named_workspace(scope: dict[str, Any], kind: str, principal: object) -> object:
+    """Hold a request to the workspace its header names.
+
+    The tenant is the principal's and nothing else. The header only chose which of the
+    browser's sessions was read, so a principal of another workspace than the one named
+    means the request is confused or forged: a session is treated as signed out, and a
+    key is told it belongs elsewhere. A request that names no workspace is not checked.
+    """
+    from ar_api.auth.tenant_hint import slug_of_scope, tenant_named  # noqa: PLC0415
+
+    slug = slug_of_scope(scope)
+    tenant_id = getattr(principal, "tenant_id", None)
+    if principal is None or not slug or kind in {"widget", "guest"} or tenant_id is None:
+        return principal
+    if await tenant_named(scope["app"], slug) == tenant_id:
+        return principal
+    if kind == "session":
+        return None
+    from ar_common.errors import ForbiddenError  # noqa: PLC0415
+
+    raise ForbiddenError("This key belongs to another workspace than the one the request names.")
 
 
 def _session_loader(app: FastAPI) -> Callable[[str, str], Awaitable[Principal | None]]:

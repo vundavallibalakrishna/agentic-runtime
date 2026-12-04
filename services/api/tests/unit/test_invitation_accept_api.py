@@ -102,7 +102,8 @@ def test_an_invited_person_makes_their_account_from_the_mailed_link(mail: Any) -
     public = str(app.state.settings.public_url).rstrip("/")
     found = re.search(r"(https?://\S+/invite\?token=(\S+))", _body(message))
     assert found, "the mail carries a link with the site's address"
-    assert found.group(1).startswith(f"{public}/invite?token=")
+    # The link names the workspace: it is opened before anyone is signed in.
+    assert found.group(1).startswith(f"{public}/t/dev/invite?token=")
     token = found.group(2)
 
     visitor = TestClient(app)  # nobody is signed in

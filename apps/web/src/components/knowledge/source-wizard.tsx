@@ -1,9 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { ActionStatus, BackButton } from "@/components/common/detail-state";
 import { ReferencePicker } from "@/components/common/reference-picker";
@@ -11,6 +9,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
+import { useTenantRouter } from "@/lib/use-tenant-router";
 
 const KINDS = ["web", "s3", "sharepoint", "confluence", "google_drive", "database", "mcp_resource"];
 
@@ -41,7 +40,7 @@ function starter(kind: string): string {
 export function SourceWizard({ collectionId }: { collectionId: string }) {
   const t = useTranslations("knowledge");
   const detail = useTranslations("detail");
-  const router = useRouter();
+  const router = useTenantRouter();
   const [busy, setBusy] = useState(false);
   const [config, setConfig] = useState("{}");
   const [dataConnectionId, setDataConnectionId] = useState("");

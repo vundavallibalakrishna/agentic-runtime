@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
+import { TenantAnchor, TenantLink } from "@/components/tenant-link";
 import { Input } from "@/components/ui/input";
 import { TableScroll } from "@/components/ui/table";
 import { formatDataValue as text } from "@/lib/format";
@@ -152,12 +152,12 @@ function Crosscheck({ presentation }: { presentation: Record<string, unknown> })
                       className="whitespace-pre-wrap text-xs text-[var(--muted-foreground)]"
                       key={`${anchor}-${text(quote.quote)}`}
                     >
-                      <a
+                      <TenantAnchor
                         className="underline"
                         href={`/documents/${encodeURIComponent(documentId)}#${encodeURIComponent(anchor)}`}
                       >
                         {anchor}
-                      </a>{" "}
+                      </TenantAnchor>{" "}
                       {text(quote.quote)}
                     </p>
                   );
@@ -206,9 +206,9 @@ function CalledAgents({ presentation }: { presentation: Record<string, unknown> 
               <p className="mt-1 whitespace-pre-wrap">{text(row.summary)}</p>
             ) : null}
             {runId ? (
-              <Link className="mt-1 inline-block underline" href={`/runs/${runId}`}>
+              <TenantLink className="mt-1 inline-block underline" href={`/runs/${runId}`}>
                 {t("calledAgentSteps", { agent })}
-              </Link>
+              </TenantLink>
             ) : null}
           </li>
         );
@@ -634,12 +634,12 @@ export function ToolCallCard({ call, label }: { call: Record<string, unknown>; l
                       </p>
                     ) : null}
                     {anchor ? (
-                      <a
+                      <TenantAnchor
                         className="underline"
                         href={`/documents/${encodeURIComponent(documentId)}#${encodeURIComponent(anchor)}`}
                       >
                         {anchor}
-                      </a>
+                      </TenantAnchor>
                     ) : null}
                     {text(row.reason) ? (
                       <p className="text-[var(--muted-foreground)]">{text(row.reason)}</p>
@@ -800,14 +800,14 @@ export function ToolCallCard({ call, label }: { call: Record<string, unknown>; l
             <p className="mt-1 max-h-80 overflow-auto whitespace-pre-wrap break-words">{preview}</p>
           ) : null}
           {waiting && approvalId ? (
-            <a className="mt-2 inline-block underline" href={`/approvals/${approvalId}`}>
+            <TenantAnchor className="mt-2 inline-block underline" href={`/approvals/${approvalId}`}>
               {t("reviewApproval")}
-            </a>
+            </TenantAnchor>
           ) : null}
           {connect ? (
-            <a className="mt-2 inline-block underline" href={connect}>
+            <TenantAnchor className="mt-2 inline-block underline" href={connect}>
               {t("connectAccount")}
-            </a>
+            </TenantAnchor>
           ) : null}
         </>
       ) : null}

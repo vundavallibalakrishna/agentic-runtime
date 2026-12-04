@@ -2,8 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
-
 import { DetailState } from "@/components/common/detail-state";
+import { tenantHeaders } from "@/lib/tenant";
 
 type Health = { status?: string };
 type Component = { name?: string; status?: string; detail?: string };
@@ -27,7 +27,7 @@ export function HealthReport() {
       try {
         const [healthResponse, metaResponse] = await Promise.all([
           fetch("/healthz", { credentials: "include" }),
-          fetch("/api/v1/meta", { credentials: "include" }),
+          fetch("/api/v1/meta", { credentials: "include", headers: tenantHeaders() }),
         ]);
         if (!healthResponse.ok || !metaResponse.ok) {
           throw new Error("down");
@@ -38,7 +38,10 @@ export function HealthReport() {
           setHealth(healthBody);
           setMeta(metaBody);
         }
-        const probes = await fetch("/api/v1/platform/health", { credentials: "include" });
+        const probes = await fetch("/api/v1/platform/health", {
+          credentials: "include",
+          headers: tenantHeaders(),
+        });
         if (probes.ok && !cancelled) {
           const body = (await probes.json()) as { components?: Component[] };
           setComponents(body.components ?? []);

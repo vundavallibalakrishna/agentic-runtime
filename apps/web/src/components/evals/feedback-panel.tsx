@@ -1,13 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-
 import { DetailState, ErrorMessage } from "@/components/common/detail-state";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
 import { EmptyState } from "@/components/common/management-layout";
 import { ReferencePicker } from "@/components/common/reference-picker";
+import { TenantLink } from "@/components/tenant-link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -426,7 +425,7 @@ export function EvalFeedbackPanel() {
               </p>
               {canReadSource ? (
                 <Button asChild variant="outline">
-                  <Link href="/chat">{t("openChat")}</Link>
+                  <TenantLink href="/chat">{t("openChat")}</TenantLink>
                 </Button>
               ) : null}
             </>
@@ -467,9 +466,11 @@ export function EvalFeedbackPanel() {
                 <div className="flex flex-wrap gap-2">
                   {row.conversationId ? (
                     <Button asChild variant="outline">
-                      <Link href={`/chat?conversation=${encodeURIComponent(row.conversationId)}`}>
+                      <TenantLink
+                        href={`/chat?conversation=${encodeURIComponent(row.conversationId)}`}
+                      >
                         {t("openConversation")}
-                      </Link>
+                      </TenantLink>
                     </Button>
                   ) : null}
                   <Button

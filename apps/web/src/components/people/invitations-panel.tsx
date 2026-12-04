@@ -2,11 +2,11 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
-
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
+import { currentSlug, tenantPath } from "@/lib/tenant";
 
 type Role = { key: string; name: string };
 type Invitation = {
@@ -163,7 +163,7 @@ export function InvitationsPanel() {
                     <span className="mt-1 block text-[var(--muted-foreground)]">
                       {row.mail?.reason} {t("passLink")}{" "}
                       <span className="break-all font-mono text-xs">
-                        {`${window.location.origin}/invite?token=${row.token}`}
+                        {`${window.location.origin}${tenantPath(currentSlug(), "/invite")}?token=${row.token}`}
                       </span>
                     </span>
                   )}

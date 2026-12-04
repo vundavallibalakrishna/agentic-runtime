@@ -11,6 +11,7 @@ from ar_api.deps import IdentityDep, expose, require_permission
 from ar_common.settings import get_settings
 from ar_common.time import utcnow
 from ar_contracts.api_model import ApiModel
+from ar_domain.identity.addresses import page_url
 from ar_domain.notifications.smtp_mail import send_install_mail
 
 router = APIRouter()
@@ -62,6 +63,7 @@ async def create_invitations(
         _send,
         public_url=str(request.app.state.settings.public_url),
         tenant=str(getattr(tenant, "name", "") or ""),
+        workspace=str(getattr(tenant, "slug", "") or ""),
         days=get_settings().invitation_ttl_days,
     )
     sent: list[dict[str, object]] = []
@@ -82,9 +84,12 @@ async def revoke_invitation(invitation_id: uuid.UUID, identity: IdentityDep) -> 
     return {"revoked": True}
 
 
-def _send(email: str, token: str, *, public_url: str, tenant: str, days: int) -> dict[str, str]:
+def _send(
+    email: str, token: str, *, public_url: str, tenant: str, workspace: str, days: int
+) -> dict[str, str]:
     """Mail one invitation through the install's server and say what happened."""
-    link = f"{public_url.rstrip('/')}/invite?token={token}"
+    # Followed before anyone is signed in, so the link names the workspace.
+    link = page_url(public_url, workspace, f"/invite?token={token}")
     return send_install_mail(
         email,
         f"You are invited to join {tenant}" if tenant else "You are invited",

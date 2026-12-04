@@ -2,11 +2,11 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { BackButton } from "@/components/common/detail-state";
 import { EmptyState } from "@/components/common/management-layout";
 import { PageHeader } from "@/components/page-header";
+import { TenantAnchor } from "@/components/tenant-link";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -216,14 +216,14 @@ function Quote({
               : text}
           </p>
           {anchor ? (
-            <a
+            <TenantAnchor
               // The spoken name starts with the words on screen, then says which document.
               aria-label={`${open} ${anchor}, ${label}`}
               className="mt-2 inline-block text-xs underline"
               href={`/documents/${document}#${anchor}`}
             >
               {open} <span className="font-mono">{anchor}</span>
-            </a>
+            </TenantAnchor>
           ) : null}
         </>
       ) : (

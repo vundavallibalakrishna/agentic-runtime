@@ -1,14 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-
 import { DetailState } from "@/components/common/detail-state";
 import { Facts } from "@/components/common/facts";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
 import { durationLabel } from "@/components/runs/format";
 import { useRunInspection } from "@/components/runs/use-run-inspection";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,7 +51,7 @@ function RunFacts({
           {t("runDetails")}
         </h2>
         <Button asChild className="h-8 px-2 text-xs" variant="outline">
-          <Link href={`/runs/${runId}`}>{t("viewTrace")}</Link>
+          <TenantLink href={`/runs/${runId}`}>{t("viewTrace")}</TenantLink>
         </Button>
       </div>
       <DetailState loading={loading && !run} error={error} onRetry={refresh} />

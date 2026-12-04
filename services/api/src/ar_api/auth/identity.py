@@ -74,11 +74,17 @@ async def login_otp_ok(request: Request, email: str, otp: str) -> bool:
     return bool(otp) and _otp_matches(secret, otp)
 
 
-async def resolve_oidc_claims(request: Request, claims: dict[str, object]) -> dict[str, object]:
-    """Map a verified OIDC token onto a person of the tenant this process serves."""
+async def resolve_oidc_claims(
+    request: Request, claims: dict[str, object], *, workspace: str | None = None
+) -> dict[str, object]:
+    """Map a verified OIDC token onto a person of the workspace being signed in to.
+
+    ``workspace`` is the slug kept with the sign-in when the browser comes back from the
+    provider, where no header names it.
+    """
     email = str(claims.get("email") or "").strip().lower()
     subject = str(claims.get("sub") or "").strip()
-    store, binding, engine = await _login_binding(request)
+    store, binding, engine = await _login_binding(request, workspace=workspace)
     if binding is None:
         raise LoginError("invalid_credentials")
     principal = Principal(kind="system", id="oidc", tenant_id=binding.tenant_id)
@@ -125,19 +131,25 @@ async def _user_for_email(request: Request, email: str) -> object | None:
 
 
 async def _login_binding(
-    request: Request,
+    request: Request, *, workspace: str | None = None
 ) -> tuple[object, TenantBinding | None, AsyncEngine | None]:
-    """The tenant this install serves, and the engine its identity rows live on.
+    """The tenant the request signs in to, and the engine its identity rows live on.
 
-    The read model looks the tenant up in Postgres on each sign-in. The test
-    double still uses the binding attached to the process.
+    The request names its workspace in the ``X-AR-Tenant`` header
+    (``ar_api.auth.tenant_hint``). With none named it is the install's only workspace;
+    an install with several, and none named, has no tenant to sign in to. The read model
+    looks the tenant up in Postgres on each sign-in. The test double still uses the
+    binding attached to the process.
     """
-    from ar_common.settings import get_settings  # noqa: PLC0415
+    from ar_api.auth.tenant_hint import names_nothing_real, slug_of  # noqa: PLC0415
     from ar_domain.readmodel.model import RepositoryReadModel  # noqa: PLC0415
 
     store = request.app.state.chat
+    if workspace is None and names_nothing_real(request):
+        return store, None, None
+    # The workspace the request names; with none named, the install's only one.
+    slug = slug_of(request) if workspace is None else workspace
     if isinstance(store, RepositoryReadModel):
-        slug = get_settings().bootstrap_tenant_slug
         try:
             binding = await store.lookup_tenant(slug)
         except Exception as exc:
@@ -150,6 +162,9 @@ async def _login_binding(
             return store, None, None
         return store, binding, await store.engine_for()
     binding = binding_from(store)
+    if isinstance(binding, TenantBinding) and slug and binding.slug != slug:
+        # This process holds one workspace, and the request names another.
+        return store, None, None
     return store, binding, _as_engine(getattr(store, "durable_engine", None))
 
 

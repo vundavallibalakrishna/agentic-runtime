@@ -9,6 +9,13 @@ The contract is `GET /v1/openapi.json`. A copy generated from those routes is [o
 
 Replace `https://runtime.example` and `ara_...` with the origin that serves `/v1` and a real key.
 
+## Workspaces
+
+An install may hold several workspaces. A key belongs to one, and that is the workspace
+every call with it acts in: you do not name it, and the addresses are the same for all.
+If you send the `X-AR-Tenant: <slug>` header anyway, it has to name the key's own
+workspace, or the call is refused with `403`.
+
 ## REST
 
 Create a conversation, then send a message. `Idempotency-Key` makes a retry return the same run.

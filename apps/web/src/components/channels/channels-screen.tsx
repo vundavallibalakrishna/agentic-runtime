@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { CodeSample } from "@/components/common/code-sample";
 import { ActionStatus, DetailState } from "@/components/common/detail-state";
@@ -13,6 +11,7 @@ import { ReferencePicker } from "@/components/common/reference-picker";
 import { SettingsMode } from "@/components/common/settings-mode";
 import { ConfirmDialog } from "@/components/models/dialogs";
 import { PageHeader } from "@/components/page-header";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -564,9 +563,9 @@ export function ChannelsScreen() {
                     {chosenAgent.visibility && chosenAgent.visibility !== "tenant" ? (
                       <>
                         {t("agentNotShared")}{" "}
-                        <Link className="underline" href={`/agents/${chosenAgent.id}`}>
+                        <TenantLink className="underline" href={`/agents/${chosenAgent.id}`}>
                           {t("agentOpen", { name: chosenAgent.name || chosenAgent.id })}
-                        </Link>
+                        </TenantLink>
                       </>
                     ) : null}
                   </p>

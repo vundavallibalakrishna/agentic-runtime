@@ -188,13 +188,25 @@ class DemoSignIn:
         if email not in catalogue():
             return JSONResponse({"error": "not a person of the demo tenant"}, status_code=404)
         cookies = await start_session(self.product, email)
-        response = RedirectResponse("/chat", status_code=303)
-        response.set_cookie(
-            "ar_session", cookies["ar_session"], httponly=True, samesite="lax", secure=False
-        )
-        response.set_cookie(
-            "ar_csrf", cookies["ar_csrf"], httponly=False, samesite="lax", secure=False
-        )
+        from ar_api.auth.tenant_hint import csrf_cookie, session_cookie
+        from ar_domain.durable.bind import binding_from
+
+        # A page lives under its workspace's address, and its session cookie is named for
+        # the workspace. The plain pair is set too, for a test that calls the API with no
+        # workspace named: with one workspace here, that is this one.
+        slug = str(getattr(binding_from(self.product.state.chat), "slug", "") or "")
+        response = RedirectResponse(f"/t/{slug}/chat" if slug else "/chat", status_code=303)
+        for name in {"", slug}:
+            response.set_cookie(
+                session_cookie(name),
+                cookies["ar_session"],
+                httponly=True,
+                samesite="lax",
+                secure=False,
+            )
+            response.set_cookie(
+                csrf_cookie(name), cookies["ar_csrf"], httponly=False, samesite="lax", secure=False
+            )
         return response
 
 

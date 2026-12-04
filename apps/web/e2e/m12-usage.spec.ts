@@ -18,7 +18,7 @@ async function signIn(page: Page) {
 async function postJson(page: Page, path: string, body: unknown) {
   return page.evaluate(
     async ({ path: target, body: payload }) => {
-      const match = document.cookie.match(/(?:^|; )ar_csrf=([^;]*)/);
+      const match = document.cookie.match(/(?:^|; )ar_csrf(?:_[a-z0-9-]+)?=([^;]*)/);
       const token = match?.[1] ? decodeURIComponent(match[1]) : "";
       const response = await fetch(target, {
         method: "POST",

@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "./support/harness";
-import { signInAs } from "./support/sign-in";
+import { apiHeaders, signInAs } from "./support/sign-in";
 
 const shots = process.env.E2E_SCREENSHOT_DIR ?? "../../docs/testing/m24";
 
@@ -61,14 +61,14 @@ test("document library and a stored file", async ({ page }) => {
   await capture(page, "document");
 
   const cookies = await page.context().cookies();
-  const csrf = cookies.find((cookie) => cookie.name === "ar_csrf")?.value ?? "";
-  const listed = await page.request.get("/api/v1/library-documents");
+  const headers = apiHeaders(cookies);
+  const listed = await page.request.get("/api/v1/library-documents", { headers });
   expect(listed.ok()).toBeTruthy();
   const items = ((await listed.json()) as { items: { id: string; title: string }[] }).items;
   const access = items.find((item) => item.title === "Access");
   const removed = await page.request.post(`/api/v1/library-documents/${access?.id}:judge`, {
     data: { statements: ["Staff use badges"] },
-    headers: { "x-csrf-token": csrf },
+    headers,
   });
   expect(removed.status()).toBeGreaterThanOrEqual(400);
 

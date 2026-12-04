@@ -141,6 +141,7 @@
   "auth": {
     "title": "Sign in",
     "body": "Enter your email and password.",
+    "workspace": "Workspace: {name}",
     "lede": "A calm workspace for an assistant that keeps the thread.",
     "emailLabel": "Email",
     "passwordLabel": "Password",
@@ -1614,8 +1615,13 @@
   },
   "select": {
     "title": "Choose a workspace",
-    "body": "Sign in with your account. If you have access to more than one workspace, you can choose one during sign-in.",
-    "continue": "Continue to sign in"
+    "body": "Type the name of your workspace to sign in.",
+    "label": "Workspace name",
+    "continue": "Continue",
+    "checking": "Checking…",
+    "unknown": "There is no workspace with that name here.",
+    "error": "The workspace could not be checked. Try again.",
+    "another": "Choose another workspace"
   },
   "skills": {
     "noMatches": "No skills match your search. Try another term or clear the search.",

@@ -1,12 +1,11 @@
 "use client";
 
 import { ChevronRight, Search, ShieldCheck } from "lucide-react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-
 import { AppShell, useShellNav } from "@/components/app-shell";
 import { navSectionLabels, navSections } from "@/components/nav";
+import { TenantLink } from "@/components/tenant-link";
 
 const tile =
   "group flex min-h-16 items-center gap-3 border-b border-[var(--border)] px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]";
@@ -82,7 +81,7 @@ function SettingsHub() {
               {entries.map((item) => {
                 const Icon = item.icon;
                 return (
-                  <Link className={tile} href={item.href} key={item.href}>
+                  <TenantLink className={tile} href={item.href} key={item.href}>
                     <Icon
                       aria-hidden="true"
                       className="text-[var(--muted-foreground)] group-hover:text-[var(--primary)]"
@@ -100,7 +99,7 @@ function SettingsHub() {
                       className="text-[var(--muted-foreground)]"
                       size={15}
                     />
-                  </Link>
+                  </TenantLink>
                 );
               })}
             </div>
@@ -116,7 +115,7 @@ function SettingsHub() {
             {packLinks
               .filter((item) => matches(item.label, ""))
               .map((item) => (
-                <Link className={tile} href={item.href} key={item.href}>
+                <TenantLink className={tile} href={item.href} key={item.href}>
                   <ShieldCheck
                     aria-hidden="true"
                     className="text-[var(--muted-foreground)] group-hover:text-[var(--primary)]"
@@ -129,7 +128,7 @@ function SettingsHub() {
                     className="text-[var(--muted-foreground)]"
                     size={15}
                   />
-                </Link>
+                </TenantLink>
               ))}
           </div>
         </section>

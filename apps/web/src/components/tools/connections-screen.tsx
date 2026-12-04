@@ -6,6 +6,7 @@ import { AppShell } from "@/components/app-shell";
 import { ActionStatus, DetailState } from "@/components/common/detail-state";
 import { RecordList } from "@/components/common/record-list";
 import { PageHeader } from "@/components/page-header";
+import { TenantAnchor } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -527,7 +528,7 @@ export function ConnectionsScreen() {
         title={t("title")}
         actions={
           <Button asChild variant="outline">
-            <a href="/tools">{t("back")}</a>
+            <TenantAnchor href="/tools">{t("back")}</TenantAnchor>
           </Button>
         }
       />

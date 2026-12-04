@@ -1,3 +1,5 @@
+import { csrfToken, currentSlug, TENANT_HEADER } from "@/lib/tenant";
+
 export type Session = {
   user?: { id?: string; email?: string; displayName?: string };
   tenant?: { name?: string; slug?: string; id?: string };
@@ -27,11 +29,6 @@ export function isRateLimited(error: unknown): boolean {
   );
 }
 
-function csrfToken(): string {
-  const match = document.cookie.match(/(?:^|; )ar_csrf=([^;]*)/);
-  return match?.[1] ? decodeURIComponent(match[1]) : "";
-}
-
 // Dev renders each effect twice, back to back, before the first response arrives.
 // Those identical reads share one request. A later read, or any write, goes to the API.
 const inflightGets = new Map<string, Promise<unknown>>();
@@ -59,7 +56,12 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
   if (init?.body && !(init.body instanceof FormData) && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }
-  const token = csrfToken();
+  // The workspace comes from the page address; its CSRF cookie is named after it.
+  const slug = currentSlug();
+  if (slug && !headers.has(TENANT_HEADER)) {
+    headers.set(TENANT_HEADER, slug);
+  }
+  const token = csrfToken(headers.get(TENANT_HEADER) ?? "");
   if (token) {
     headers.set("x-csrf-token", token);
   }

@@ -17,6 +17,7 @@ def _get_kwargs(
     *,
     purpose: str | Unset = "",
     next_: str | Unset = "/",
+    tenant: str | Unset = "",
 ) -> dict[str, Any]:
 
     params: dict[str, Any] = {}
@@ -24,6 +25,8 @@ def _get_kwargs(
     params["purpose"] = purpose
 
     params["next"] = next_
+
+    params["tenant"] = tenant
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -70,6 +73,7 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     purpose: str | Unset = "",
     next_: str | Unset = "/",
+    tenant: str | Unset = "",
 ) -> Response[Any | HTTPValidationError]:
     """Oidc Start
 
@@ -78,6 +82,7 @@ def sync_detailed(
     Args:
         purpose (str | Unset):  Default: ''.
         next_ (str | Unset):  Default: '/'.
+        tenant (str | Unset):  Default: ''.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -90,6 +95,7 @@ def sync_detailed(
     kwargs = _get_kwargs(
         purpose=purpose,
         next_=next_,
+        tenant=tenant,
     )
 
     response = client.get_httpx_client().request(
@@ -104,6 +110,7 @@ def sync(
     client: AuthenticatedClient | Client,
     purpose: str | Unset = "",
     next_: str | Unset = "/",
+    tenant: str | Unset = "",
 ) -> Any | HTTPValidationError | None:
     """Oidc Start
 
@@ -112,6 +119,7 @@ def sync(
     Args:
         purpose (str | Unset):  Default: ''.
         next_ (str | Unset):  Default: '/'.
+        tenant (str | Unset):  Default: ''.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -125,6 +133,7 @@ def sync(
         client=client,
         purpose=purpose,
         next_=next_,
+        tenant=tenant,
     ).parsed
 
 
@@ -133,6 +142,7 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     purpose: str | Unset = "",
     next_: str | Unset = "/",
+    tenant: str | Unset = "",
 ) -> Response[Any | HTTPValidationError]:
     """Oidc Start
 
@@ -141,6 +151,7 @@ async def asyncio_detailed(
     Args:
         purpose (str | Unset):  Default: ''.
         next_ (str | Unset):  Default: '/'.
+        tenant (str | Unset):  Default: ''.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -153,6 +164,7 @@ async def asyncio_detailed(
     kwargs = _get_kwargs(
         purpose=purpose,
         next_=next_,
+        tenant=tenant,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -165,6 +177,7 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     purpose: str | Unset = "",
     next_: str | Unset = "/",
+    tenant: str | Unset = "",
 ) -> Any | HTTPValidationError | None:
     """Oidc Start
 
@@ -173,6 +186,7 @@ async def asyncio(
     Args:
         purpose (str | Unset):  Default: ''.
         next_ (str | Unset):  Default: '/'.
+        tenant (str | Unset):  Default: ''.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -187,5 +201,6 @@ async def asyncio(
             client=client,
             purpose=purpose,
             next_=next_,
+            tenant=tenant,
         )
     ).parsed

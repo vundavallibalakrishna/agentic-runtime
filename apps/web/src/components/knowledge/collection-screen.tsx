@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { ActionStatus, BackButton, DetailState } from "@/components/common/detail-state";
 import { Facts } from "@/components/common/facts";
@@ -11,6 +9,7 @@ import { ListPagination, usePagedRows } from "@/components/common/list-paginatio
 import { RecordList } from "@/components/common/record-list";
 import { ReferencePicker } from "@/components/common/reference-picker";
 import { PageHeader } from "@/components/page-header";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -263,7 +262,9 @@ function CollectionView({ collectionId }: { collectionId: string }) {
             <BackButton href="/knowledge">{t("back")}</BackButton>
             {collection && collection.canManage !== false ? (
               <Button asChild variant="outline">
-                <Link href={`/knowledge/${collectionId}/sources/new`}>{t("connect")}</Link>
+                <TenantLink href={`/knowledge/${collectionId}/sources/new`}>
+                  {t("connect")}
+                </TenantLink>
               </Button>
             ) : null}
           </>

@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
-
 import { AuthCard } from "@/components/auth-card";
+import { TenantLink } from "@/components/tenant-link";
 import { Button } from "@/components/ui/button";
 
 export default function GuestRecordsPage() {
@@ -15,7 +14,7 @@ export default function GuestRecordsPage() {
           {t("contentHostHelp")}
         </p>
         <Button asChild className="h-10 w-full" variant="outline">
-          <Link href="/guest">{t("backToAccess")}</Link>
+          <TenantLink href="/guest">{t("backToAccess")}</TenantLink>
         </Button>
       </div>
     </AuthCard>

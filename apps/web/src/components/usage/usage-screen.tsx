@@ -4,7 +4,6 @@ import { RefreshCw } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { ActionStatus, DetailState, ErrorMessage } from "@/components/common/detail-state";
 import { Facts } from "@/components/common/facts";
@@ -26,6 +25,7 @@ import {
 import { ApiError, api, type DisplayError, readApiError } from "@/lib/api";
 import { formatCost, formatCount } from "@/lib/format";
 import { loadSession } from "@/lib/session";
+import { tenantHeaders } from "@/lib/tenant";
 
 const UsageChart = dynamic(
   () => import("@/components/usage/usage-chart").then((mod) => mod.UsageChart),
@@ -188,6 +188,7 @@ export function UsageScreen() {
       if (selected.to) params.set("to", selected.to);
       const response = await fetch(`/api/v1/usage/export?${params}`, {
         credentials: "include",
+        headers: tenantHeaders(),
         signal: request.signal,
       });
       if (!response.ok) throw await readApiError(response);

@@ -7,7 +7,7 @@ One codebase, one set of container images, one Helm chart ([ADR-0016](../02-arch
 | Behaviour | `saas` | `single_tenant` |
 |---|---|---|
 | Tenants | Many; created by platform admins (`POST /api/v1/platform/tenants`) | Exactly one, created at install by `TenantProvisioningWorkflow` from `AR_BOOTSTRAP_TENANT_SLUG`, `AR_BOOTSTRAP_TENANT_NAME`, `AR_BOOTSTRAP_ADMIN_EMAIL` (idempotent Helm `bootstrap` Job running `python -m ar_domain.bootstrap`) |
-| Login | `/login` asks for the tenant (slug or email domain → `tenant_domains`) | Tenant fixed; org selection skipped |
+| Login | The page address names the workspace (`/t/<slug>/login`); an address with none asks for the workspace's name ([ADR-0035](../02-architecture/adr/ADR-0035-workspace-in-the-path.md)) | The same. With one workspace, an address with none is sent on to it. More workspaces may be added with `scripts/seed_tenant.py`; the mode does not limit their number |
 | Platform admin UI (`/platform/*`) and `/api/v1/platform/*` | Enabled for realm role `platform_admin` | Platform pages limited to model providers, health and plans; tenant CRUD returns 404 |
 | Support access to tenant content | Only via support-access grants | Not applicable (install owners are tenant admins) |
 | Isolation tiers | `shared`, `dedicated_db` | Implicitly `dedicated_cluster` (stored as `dedicated_cluster`) |

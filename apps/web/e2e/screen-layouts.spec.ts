@@ -165,7 +165,7 @@ test("approvals only offers a decision comment for pending work, with loading an
   await expect(page.getByText("Revoked", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "View routine" })).toHaveAttribute(
     "href",
-    "/routines/weekly-routine",
+    /\/routines\/weekly-routine$/,
   );
   await expect(page.getByRole("button", { name: "Revoke", exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 375, height: 900 });
