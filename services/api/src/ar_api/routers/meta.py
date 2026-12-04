@@ -34,6 +34,30 @@ async def meta(request: Request) -> dict[str, object]:
         "deployment_mode": settings.deployment_mode.value,
         "features": {},
         "auth": auth,
+        "workspace": await _workspace(request),
+    }
+
+
+async def _workspace(request: Request) -> dict[str, object]:
+    """What a page may know before sign-in about the workspace its address names.
+
+    ``known`` says whether the slug in the request's header is a workspace of this
+    install. With no slug, ``sole_slug`` is the install's only workspace when it has
+    exactly one, so an address with no workspace in it can be sent on. Workspaces are
+    never listed: a caller learns about a slug only by naming it.
+    """
+    from ar_api.auth.identity import _login_binding  # noqa: PLC0415
+    from ar_api.auth.tenant_hint import slug_of  # noqa: PLC0415
+
+    slug = slug_of(request)
+    _store, binding, _engine = await _login_binding(request)
+    if binding is None:
+        return {"slug": slug, "known": False, "name": "", "sole_slug": ""}
+    return {
+        "slug": binding.slug,
+        "known": True,
+        "name": binding.name,
+        "sole_slug": "" if slug else binding.slug,
     }
 
 

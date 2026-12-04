@@ -15,7 +15,7 @@ test("the password reset pages open for someone who is signed out", async ({ pag
   await expect(page.getByText("This page needs the link from your reset mail.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Ask for a new link" })).toHaveAttribute(
     "href",
-    "/forgot-password",
+    /\/forgot-password$/,
   );
 });
 

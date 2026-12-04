@@ -9,6 +9,7 @@ import { ListPagination, usePagedRows } from "@/components/common/list-paginatio
 import { EmptyState } from "@/components/common/management-layout";
 import { SettingsMode } from "@/components/common/settings-mode";
 import { PageHeader } from "@/components/page-header";
+import { TenantAnchor } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -359,10 +360,10 @@ export function ApprovalsScreen() {
       <fieldset disabled={busy} className="min-w-0">
         <div className="mb-6 flex flex-wrap items-center gap-2">
           <Button asChild variant="outline">
-            <a href="/reviews">{t("reviews")}</a>
+            <TenantAnchor href="/reviews">{t("reviews")}</TenantAnchor>
           </Button>
           <Button asChild variant="ghost">
-            <a href="/admin/policies">{t("policies")}</a>
+            <TenantAnchor href="/admin/policies">{t("policies")}</TenantAnchor>
           </Button>
         </div>
         <fieldset
@@ -512,7 +513,7 @@ export function ApprovalsScreen() {
                     />
                   ) : null}
                   <div className="min-w-0 flex-1">
-                    <a className="font-medium underline" href={`/approvals/${id}`}>
+                    <TenantAnchor className="font-medium underline" href={`/approvals/${id}`}>
                       {String(row.qualifiedName || t("unavailableTool"))}{" "}
                       <span
                         className="ml-2 font-mono text-xs text-[var(--muted-foreground)]"
@@ -520,7 +521,7 @@ export function ApprovalsScreen() {
                       >
                         {id.slice(-8)}
                       </span>
-                    </a>
+                    </TenantAnchor>
                     <p className="text-sm text-[var(--muted-foreground)]">
                       <Badge>{String(row.riskClass ?? "")}</Badge>{" "}
                       <Badge tone={statusTone(String(row.status ?? ""))}>
@@ -658,12 +659,12 @@ export function ApprovalsScreen() {
                       </p>
                     ) : null}
                     {(row.routine as Row | undefined)?.id ? (
-                      <a
+                      <TenantAnchor
                         className="inline-block underline underline-offset-4"
                         href={`/routines/${String((row.routine as Row).id)}`}
                       >
                         {t("viewRoutine")}
-                      </a>
+                      </TenantAnchor>
                     ) : null}
                   </div>
                   {row.revokedAt ? (

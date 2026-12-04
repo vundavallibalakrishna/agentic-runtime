@@ -2,8 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
-
 import { Skeleton } from "@/components/ui/skeleton";
+import { tenantHeaders } from "@/lib/tenant";
 
 type FileRow = {
   id?: string;
@@ -44,7 +44,10 @@ function useFileText(file: FileRow, wanted: boolean): Loaded {
     setLoaded({ text: "", state: "loading" });
     void (async () => {
       try {
-        const response = await fetch(`/api/v1/files/${id}/content`, { credentials: "include" });
+        const response = await fetch(`/api/v1/files/${id}/content`, {
+          credentials: "include",
+          headers: tenantHeaders(),
+        });
         if (!response.ok) {
           throw new Error(response.statusText);
         }

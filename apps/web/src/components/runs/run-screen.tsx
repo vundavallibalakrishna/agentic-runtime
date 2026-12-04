@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { ToolCallCard } from "@/components/chat/tool-call-card";
 import { ActionStatus, BackButton, DetailState } from "@/components/common/detail-state";
@@ -12,6 +10,7 @@ import { Facts } from "@/components/common/facts";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
 import { EmptyState } from "@/components/common/management-layout";
 import { PageHeader } from "@/components/page-header";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -353,12 +352,12 @@ function RunDetail({ runId }: { runId: string }) {
                 <ul className="row-list">
                   {childPagination.rows.map((child) => (
                     <li key={child.id} className="space-y-2 p-4 text-sm">
-                      <Link
+                      <TenantLink
                         className="break-words font-medium underline"
                         href={`/runs/${child.id}`}
                       >
                         {child.agentName || child.agentSlug || t("child")}
-                      </Link>
+                      </TenantLink>
                       <div className="flex flex-wrap gap-2">
                         <Badge tone={statusTone(child.status)}>
                           {statusLabel(child.status ?? "")}

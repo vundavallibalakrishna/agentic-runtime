@@ -92,7 +92,8 @@ async def test_the_test_sign_in_is_in_the_harness_and_not_in_the_product(
     ) as browser:
         signed_in = await browser.get(path, params={"email": "Approver@dev.local"})
         assert signed_in.status_code == 303
-        assert signed_in.headers["location"] == "/chat"
+        # A page lives under its workspace's address.
+        assert signed_in.headers["location"] == "/t/dev/chat"
         session = await browser.get("/api/v1/auth/session")
         assert session.status_code == 200
         assert session.json()["user"]["email"] == "approver@dev.local"

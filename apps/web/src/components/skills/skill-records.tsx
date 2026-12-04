@@ -1,13 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-
 import { DetailState } from "@/components/common/detail-state";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
 import { EmptyState } from "@/components/common/management-layout";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -241,9 +240,9 @@ export function SkillDependants({
                   ) : null}
                 </div>
                 {canOpenAgent && row.agentId ? (
-                  <Link className="inline-block underline" href={`/agents/${row.agentId}`}>
+                  <TenantLink className="inline-block underline" href={`/agents/${row.agentId}`}>
                     {t("reviewAgent")}
-                  </Link>
+                  </TenantLink>
                 ) : null}
               </li>
             ))

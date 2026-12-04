@@ -1,13 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
 import { EmptyState } from "@/components/common/management-layout";
 import { PageHeader } from "@/components/page-header";
+import { TenantLink } from "@/components/tenant-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -141,16 +140,16 @@ export function InboxScreen() {
             <p className="mt-2 text-sm">{row.question || row.qualifiedName}</p>
             {row.type === "approval" ? (
               <p className="mt-3 text-sm">
-                <Link className="underline" href={`/approvals/${row.id}`}>
+                <TenantLink className="underline" href={`/approvals/${row.id}`}>
                   {t("reviewApproval")}
-                </Link>
+                </TenantLink>
               </p>
             ) : null}
             {row.runId ? (
               <p className="mt-2 text-sm">
-                <Link className="underline" href={`/runs/${row.runId}`}>
+                <TenantLink className="underline" href={`/runs/${row.runId}`}>
                   {t("openRun")}
-                </Link>
+                </TenantLink>
               </p>
             ) : null}
             {row.type === "question" ? (

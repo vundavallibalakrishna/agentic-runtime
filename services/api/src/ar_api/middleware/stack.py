@@ -4,6 +4,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ar_api.auth.csrf import csrf_ok, origin_ok
+from ar_api.auth.tenant_hint import session_cookie, slug_of_scope
 from ar_api.principal import classify_authorization
 from ar_common.errors import ArError, ErrorCode, RateLimitedError, UnauthenticatedError
 from ar_common.web.problems import problem_response
@@ -234,7 +235,9 @@ def presented_credential(scope: Scope) -> tuple[str, str] | None:
         cookie = _cookie(scope, "ar_widget_session")
         return ("widget", cookie) if cookie else None
     header = _header(scope, b"authorization")
-    cookie = _cookie(scope, "ar_session")
+    # One browser may hold a session for each workspace of the install: the request
+    # says which one it means.
+    cookie = _cookie(scope, session_cookie(slug_of_scope(scope)))
     found = classify_authorization(header, cookie)
     if found is None:
         guest = _cookie(scope, "ar_guest_session") or _header(scope, b"x-guest-session")

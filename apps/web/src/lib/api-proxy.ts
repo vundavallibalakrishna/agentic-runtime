@@ -1,4 +1,5 @@
 import { apiOrigin } from "@/lib/api-origin";
+import { refererSlug, TENANT_HEADER } from "@/lib/tenant";
 
 const HOP = new Set([
   "connection",
@@ -23,6 +24,11 @@ export async function proxyApi(request: Request, path: string): Promise<Response
       headers.set(key, value);
     }
   });
+  // A header the caller sent is never replaced.
+  if (!headers.has(TENANT_HEADER)) {
+    const slug = refererSlug(request.headers.get("referer"));
+    if (slug) headers.set(TENANT_HEADER, slug);
+  }
   const init: RequestInit & { duplex?: "half" } = {
     method: request.method,
     headers,

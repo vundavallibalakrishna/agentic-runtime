@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { ActionStatus, BackButton, DetailState } from "@/components/common/detail-state";
 import { Facts } from "@/components/common/facts";
@@ -11,6 +9,7 @@ import { ListPagination, usePagedRows } from "@/components/common/list-paginatio
 import { EmptyState } from "@/components/common/management-layout";
 import { PageHeader } from "@/components/page-header";
 import { DeliveryList, type DeliveryTarget } from "@/components/routines/delivery-fields";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -169,7 +168,7 @@ function RoutineView({ routineId }: { routineId: string }) {
       <ActionStatus busy={busy} notice={notice} />
       {runId ? (
         <Button asChild variant="outline" className="mb-5">
-          <Link href={`/runs/${runId}`}>{detail("openRun")}</Link>
+          <TenantLink href={`/runs/${runId}`}>{detail("openRun")}</TenantLink>
         </Button>
       ) : null}
       {routine ? (
@@ -317,9 +316,9 @@ function RoutineView({ routineId }: { routineId: string }) {
                       </span>
                     ) : null}
                     {event.runId ? (
-                      <Link className="ml-auto underline" href={`/runs/${event.runId}`}>
+                      <TenantLink className="ml-auto underline" href={`/runs/${event.runId}`}>
                         {detail("openRun")}
-                      </Link>
+                      </TenantLink>
                     ) : null}
                   </li>
                 ))}

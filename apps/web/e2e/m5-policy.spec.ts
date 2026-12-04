@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, openToolCall, type Page, test } from "./support/harness";
-import { signInAs } from "./support/sign-in";
+import { apiHeaders, signInAs } from "./support/sign-in";
 
 const shots = process.env.E2E_SCREENSHOT_DIR ?? "../../docs/testing/m5";
 
@@ -123,7 +123,11 @@ test("author and activate a policy", async ({ page }) => {
   // The bundle contract permits up to 15 seconds for sidecar propagation.
   const opaUrl = process.env.AR_OPA_URL;
   if (opaUrl) {
-    const session = await (await page.request.get("/api/v1/auth/session")).json();
+    const session = await (
+      await page.request.get("/api/v1/auth/session", {
+        headers: apiHeaders(await page.context().cookies()),
+      })
+    ).json();
     await expect
       .poll(
         async () => {

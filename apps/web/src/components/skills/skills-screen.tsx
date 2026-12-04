@@ -1,19 +1,19 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
 import { EmptyState, ManagementLayout } from "@/components/common/management-layout";
 import { SettingsMode } from "@/components/common/settings-mode";
 import { PageHeader } from "@/components/page-header";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
+import { currentSlug, tenantPath } from "@/lib/tenant";
 
 type Skill = {
   id: string;
@@ -94,7 +94,7 @@ export function SkillsScreen() {
       setDescription("");
       setInstructions("");
       setSlug("");
-      window.location.assign(`/skills/${created.id}`);
+      window.location.assign(tenantPath(currentSlug(), `/skills/${created.id}`));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("error"));
     } finally {
@@ -211,7 +211,7 @@ export function SkillsScreen() {
                   </p>
                 </div>
                 <Button asChild variant="outline">
-                  <Link href={`/skills/${skill.id}`}>{t("open")}</Link>
+                  <TenantLink href={`/skills/${skill.id}`}>{t("open")}</TenantLink>
                 </Button>
               </div>
             </li>

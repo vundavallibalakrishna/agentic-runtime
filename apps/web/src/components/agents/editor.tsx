@@ -1,14 +1,13 @@
 "use client";
 
 import { Plug } from "lucide-react";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
-
 import { MemoryReview } from "@/components/agent-builder/MemoryReview";
 import { ActionStatus, BackButton, DetailState } from "@/components/common/detail-state";
 import { PageHeader } from "@/components/page-header";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -458,12 +457,12 @@ export function AgentEditor() {
                       : t("draftStatus")}
               </Badge>
             ) : null}
-            <Link className="text-sm underline" href={`/chat?agent=${agent?.slug ?? ""}`}>
+            <TenantLink className="text-sm underline" href={`/chat?agent=${agent?.slug ?? ""}`}>
               {t("useInChat")}
-            </Link>
-            <Link className="text-sm underline" href={`/agents/${agentId}/evals`}>
+            </TenantLink>
+            <TenantLink className="text-sm underline" href={`/agents/${agentId}/evals`}>
               {t("evals")}
-            </Link>
+            </TenantLink>
             <BackButton href="/agents">{detail("back")}</BackButton>
           </>
         }
@@ -872,9 +871,9 @@ export function AgentEditor() {
                         <legend className="sr-only">{t("connectorTools")}</legend>
                         <p className="mt-1 text-sm text-[var(--muted-foreground)]">
                           {t("connectorToolsHelp")}{" "}
-                          <Link className="underline" href="/connectors">
+                          <TenantLink className="underline" href="/connectors">
                             {t("connectorTools")}
-                          </Link>
+                          </TenantLink>
                         </p>
                         <div className="mt-3 space-y-2">
                           {[

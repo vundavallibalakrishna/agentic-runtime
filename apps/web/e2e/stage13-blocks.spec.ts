@@ -235,7 +235,7 @@ test("a reply shows the agents it called", async ({ page }) => {
   await expect(rows.nth(1)).toContainText("Log reader · Didn't finish");
   await expect(card.getByRole("link", { name: "See what Log reader did" })).toHaveAttribute(
     "href",
-    "/runs/44444444-4444-4444-8444-444444444444",
+    /\/runs\/44444444-4444-4444-8444-444444444444$/,
   );
   await expect(card).not.toContainText('{"results":[]}');
   expect(

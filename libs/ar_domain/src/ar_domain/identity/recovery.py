@@ -75,9 +75,11 @@ async def confirm_reset(identity: IdentityStore, token: str, password: str) -> U
     return user
 
 
-def reset_link(public_url: str, token: str) -> str:
-    """The address a person opens to choose a new password."""
-    return f"{public_url.rstrip('/')}/reset-password?token={token}"
+def reset_link(public_url: str, token: str, workspace: str = "") -> str:
+    """The address a person opens to choose a new password, in their workspace."""
+    from ar_domain.identity.addresses import page_url  # noqa: PLC0415
+
+    return page_url(public_url, workspace, f"/reset-password?token={token}")
 
 
 def remember_person(

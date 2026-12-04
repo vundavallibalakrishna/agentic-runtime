@@ -94,7 +94,7 @@ class OidcClient:
         self.jwks_uri = ""
         self.discovery_document: dict[str, Any] | None = None
 
-    async def authorization_url(self, *, purpose: str, next_path: str) -> str:
+    async def authorization_url(self, *, purpose: str, next_path: str, workspace: str = "") -> str:
         """Store PKCE state and return the IdP redirect."""
         document = await self.discovery()
         endpoint = str(document.get("authorization_endpoint") or "")
@@ -110,6 +110,7 @@ class OidcClient:
                 "nonce": nonce,
                 "purpose": purpose,
                 "next": _local_path(next_path),
+                "workspace": workspace,
             },
             600,
         )

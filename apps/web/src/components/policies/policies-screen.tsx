@@ -10,6 +10,7 @@ import { SettingsMode } from "@/components/common/settings-mode";
 import { PageHeader } from "@/components/page-header";
 import { WebAccess } from "@/components/policies/web-access";
 import { MaskingSettings } from "@/components/privacy/masking-settings";
+import { TenantAnchor } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -281,7 +282,7 @@ export function PoliciesScreen() {
         actions={
           <>
             <Button asChild variant="ghost">
-              <a href="/approvals">{shell("navApprovals")}</a>
+              <TenantAnchor href="/approvals">{shell("navApprovals")}</TenantAnchor>
             </Button>
             <SettingsMode
               advanced={advanced}

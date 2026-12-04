@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "./support/harness";
-import { signInAs } from "./support/sign-in";
+import { apiHeaders, signInAs } from "./support/sign-in";
 
 const shots = process.env.E2E_SCREENSHOT_DIR ?? "../../docs/testing/m23";
 
@@ -52,7 +52,9 @@ test("database connections and agent limits are visible", async ({ page }) => {
   await expect(page.getByText("not-shown")).toHaveCount(0);
   await capture(page, "connections");
 
-  const catalogue = await page.request.get("/api/v1/agents");
+  const catalogue = await page.request.get("/api/v1/agents", {
+    headers: apiHeaders(await page.context().cookies()),
+  });
   const body = (await catalogue.json()) as {
     items?: { id: string; slug?: string }[];
     data?: { id: string; slug?: string }[];

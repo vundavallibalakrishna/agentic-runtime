@@ -38,3 +38,4 @@ Format: context, decision, consequences, alternatives. New ADRs take the next nu
 | [ADR-0032](ADR-0032-proof-labels.md) | Proof labels are unit, contract, and live (2026-11-10) |
 | [ADR-0033](ADR-0033-postgres-read-model.md) | Postgres is the API read model (2026-11-10) |
 | [ADR-0034](ADR-0034-signed-pack-model.md) | Signed pack manifest; core never imports a pack (2026-11-10) |
+| [ADR-0035](ADR-0035-workspace-in-the-path.md) | Several workspaces on one install: the slug in the page address and in a request header (2026-12-04) |

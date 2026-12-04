@@ -441,7 +441,10 @@ async def test_login_binding_reads_postgres_and_ignores_a_missing_tenant() -> No
     binding = TenantBinding(tenant, "acme", "Acme", "team", {})
     model = _model()
 
-    async def lookup(_slug: str) -> TenantBinding:
+    asked: list[str] = []
+
+    async def lookup(slug: str) -> TenantBinding:
+        asked.append(slug)
         return binding
 
     async def engine() -> object:
@@ -449,10 +452,14 @@ async def test_login_binding_reads_postgres_and_ignores_a_missing_tenant() -> No
 
     model.lookup_tenant = lookup  # type: ignore[method-assign]
     model.engine_for = engine  # type: ignore[method-assign]
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(chat=model)))
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(chat=model)), headers={})
     _store, found, attached = await _login_binding(request)  # type: ignore[arg-type]
     assert found == binding
     assert attached is not None
+    # The tenant is the one the request names: none named, then the install's only one.
+    named = SimpleNamespace(app=request.app, headers={"x-ar-tenant": "acme"})
+    await _login_binding(named)  # type: ignore[arg-type]
+    assert asked == ["", "acme"]
 
     async def missing(_slug: str) -> None:
         raise TenantNotReadyError

@@ -12,9 +12,14 @@ from ar_common.errors import UnavailableError
 from ar_common.time import utcnow
 
 
-def lockout_subject(email: str) -> str:
-    """Stable key for an address. The address itself is not the Valkey key."""
-    return hashlib.sha256(email.strip().lower().encode()).hexdigest()
+def lockout_subject(email: str, workspace: str = "") -> str:
+    """Stable key for an address in one workspace. The address itself is not the key.
+
+    An address is a person only within a workspace: the same address in two workspaces
+    is two accounts, and failures against one do not lock the other.
+    """
+    subject = f"{workspace}|{email.strip().lower()}" if workspace else email.strip().lower()
+    return hashlib.sha256(subject.encode()).hexdigest()
 
 
 class MemoryLoginLockout:

@@ -62,7 +62,7 @@ test("schedules, inbox, runs and agent call selection", async ({ page }) => {
   await capture(page, "runs");
 
   await page.goto("/agents");
-  await page.locator('a[href^="/agents/"]:not([href="/agents/new"])').first().click();
+  await page.locator('a[href*="/agents/"]:not([href$="/agents/new"])').first().click();
   const canCall = page.locator("summary").filter({ hasText: "Can call agents" });
   await expect(canCall).toBeVisible({ timeout: 20_000 });
   await canCall.click();

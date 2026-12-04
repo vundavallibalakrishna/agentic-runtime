@@ -1,15 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { ActionStatus } from "@/components/common/detail-state";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
 import { EmptyState, ErrorState, ManagementLayout } from "@/components/common/management-layout";
 import { SettingsMode } from "@/components/common/settings-mode";
 import { PageHeader } from "@/components/page-header";
+import { TenantLink } from "@/components/tenant-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -184,7 +183,10 @@ export function KnowledgeScreen() {
               const stats = (row.stats as Row) ?? {};
               return (
                 <li key={id}>
-                  <Link className="block p-4 hover:bg-[var(--muted)]" href={`/knowledge/${id}`}>
+                  <TenantLink
+                    className="block p-4 hover:bg-[var(--muted)]"
+                    href={`/knowledge/${id}`}
+                  >
                     <h2 className="text-base font-semibold">{String(row.name)}</h2>
                     <p className="mt-1 text-sm text-[var(--muted-foreground)]">
                       {String(row.description || "")}
@@ -192,7 +194,7 @@ export function KnowledgeScreen() {
                     <p className="mt-3 text-xs text-[var(--muted-foreground)]">
                       {String(stats.documents ?? 0)} {t("documents")}
                     </p>
-                  </Link>
+                  </TenantLink>
                 </li>
               );
             })}

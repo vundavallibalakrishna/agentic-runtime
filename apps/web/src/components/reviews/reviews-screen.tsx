@@ -2,12 +2,12 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
 import { EmptyState } from "@/components/common/management-layout";
 import { PageHeader } from "@/components/page-header";
 import { ReplyAcceptanceSettings } from "@/components/reviews/reply-acceptance-settings";
+import { TenantAnchor } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -70,7 +70,7 @@ export function ReviewsScreen() {
         body={t("body")}
         actions={
           <Button asChild variant="outline">
-            <a href="/approvals">{shell("navApprovals")}</a>
+            <TenantAnchor href="/approvals">{shell("navApprovals")}</TenantAnchor>
           </Button>
         }
       />
@@ -145,9 +145,12 @@ export function ReviewsScreen() {
         {(loading ? [] : pagination.rows).map((row) => (
           <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
             <div className="min-w-0">
-              <a className="break-words font-medium hover:underline" href={`/reviews/${row.id}`}>
+              <TenantAnchor
+                className="break-words font-medium hover:underline"
+                href={`/reviews/${row.id}`}
+              >
                 {row.subjectType?.replaceAll("_", " ")} · {t("reference", { id: row.id.slice(-8) })}
-              </a>
+              </TenantAnchor>
               {row.subjectId ? (
                 <p className="mt-1 break-all text-xs text-[var(--muted-foreground)]">
                   {t("subject")}: <span title={row.subjectId}>{row.subjectId.slice(-8)}</span>

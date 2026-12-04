@@ -16,8 +16,6 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   createContext,
@@ -29,13 +27,15 @@ import {
   useMemo,
   useState,
 } from "react";
-
 import { CommandPalette, type PaletteCommand } from "@/components/command-palette";
 import { type NavItem, navSectionLabels, navSections, primaryNav } from "@/components/nav";
+import { TenantAnchor, TenantLink } from "@/components/tenant-link";
 import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 import { ApiError, api, isRateLimited, type Session } from "@/lib/api";
 import { clearCachedSession, loadSession } from "@/lib/session";
+import { currentSlug, stripTenant, tenantPath } from "@/lib/tenant";
+import { useTenantPathname, useTenantRouter } from "@/lib/use-tenant-router";
 import { cn } from "@/lib/utils";
 
 const SIDEBAR_KEY = "ar-sidebar";
@@ -73,9 +73,10 @@ export function AppShell({
   extraLinks?: { href: string; label: string }[];
 }) {
   const t = useTranslations("shell");
-  const router = useRouter();
+  const router = useTenantRouter();
   const replaceRoute = router.replace;
-  const path = usePathname();
+  // The address has the workspace in front; nav entries do not.
+  const path = useTenantPathname();
   const { choice, setChoice } = useTheme();
   const [session, setSession] = useState<Session | null>(null);
   // "failed" is any answer to the session check other than a session or "not signed in".
@@ -171,7 +172,7 @@ export function AppShell({
 
   function newChat() {
     window.dispatchEvent(new Event("ar-new-chat"));
-    if (!window.location.pathname.startsWith("/chat")) router.push("/chat");
+    if (!path.startsWith("/chat")) router.push("/chat");
     setMobileOpen(false);
   }
 
@@ -185,7 +186,8 @@ export function AppShell({
               hint: "⌘⇧O",
               run: () => {
                 window.dispatchEvent(new Event("ar-new-chat"));
-                if (!window.location.pathname.startsWith("/chat")) router.push("/chat");
+                if (!stripTenant(window.location.pathname).startsWith("/chat"))
+                  router.push("/chat");
               },
             },
           ]
@@ -219,12 +221,12 @@ export function AppShell({
     try {
       await api("/api/v1/auth/logout", { method: "POST", body: "{}" });
     } finally {
-      window.location.assign("/login");
+      window.location.assign(tenantPath(currentSlug(), "/login"));
     }
   }
 
   const brand = (
-    <Link className="flex min-w-0 shrink-0 items-center gap-2.5" href="/chat">
+    <TenantLink className="flex min-w-0 shrink-0 items-center gap-2.5" href="/chat">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-[var(--primary)] text-[var(--primary-foreground)]">
         <Layers2 size={18} aria-hidden="true" strokeWidth={1.8} />
       </span>
@@ -236,7 +238,7 @@ export function AppShell({
           </span>
         ) : null}
       </span>
-    </Link>
+    </TenantLink>
   );
 
   const packCurrent = packLinks.find(
@@ -261,7 +263,7 @@ export function AppShell({
         const Icon = item.icon;
         const active = path === item.href || path.startsWith(`${item.href}/`);
         return (
-          <Link
+          <TenantLink
             aria-current={active ? "page" : undefined}
             className={
               vertical
@@ -274,10 +276,10 @@ export function AppShell({
           >
             <Icon aria-hidden="true" size={16} strokeWidth={1.7} />
             {t(item.labelKey)}
-          </Link>
+          </TenantLink>
         );
       })}
-      <Link
+      <TenantLink
         aria-current={inSettings ? "page" : undefined}
         className={
           vertical
@@ -289,14 +291,14 @@ export function AppShell({
       >
         <Settings aria-hidden="true" size={16} strokeWidth={1.7} />
         {t("navSettings")}
-      </Link>
+      </TenantLink>
     </>
   );
 
   const settingsRow = (href: string, label: string, icon: ReactNode) => {
     const active = path === href || path.startsWith(`${href}/`);
     return (
-      <Link
+      <TenantLink
         aria-current={active ? "page" : undefined}
         className={cn(
           navRow,
@@ -310,7 +312,7 @@ export function AppShell({
       >
         {icon}
         <span className={cn("flex-1", collapsed && "lg:sr-only")}>{label}</span>
-      </Link>
+      </TenantLink>
     );
   };
   const settingsNav = (
@@ -413,10 +415,10 @@ export function AppShell({
         ) : null}
         {session?.permissions?.includes("agents:create") ? (
           <Button asChild className="hidden h-9 gap-1.5 px-3 text-[13px] md:inline-flex">
-            <Link href="/agents/new">
+            <TenantLink href="/agents/new">
               <Bot size={15} aria-hidden="true" />
               {t("createAgent")}
-            </Link>
+            </TenantLink>
           </Button>
         ) : null}
         <CommandPalette commands={commands} />
@@ -467,12 +469,12 @@ export function AppShell({
               ))}
               <DropdownMenu.Separator className="my-1 h-px bg-[var(--border)]" />
               <DropdownMenu.Item asChild>
-                <Link
+                <TenantLink
                   href="/settings/profile"
                   className="block rounded-md px-2 py-2 text-sm outline-none focus:bg-[var(--muted)]"
                 >
                   {t("profile")}
-                </Link>
+                </TenantLink>
               </DropdownMenu.Item>
               <DropdownMenu.Item
                 onSelect={() => void signOut()}
@@ -535,7 +537,7 @@ export function AppShell({
                   <Button onClick={() => checkSession()}>{t("sessionRetry")}</Button>
                   {check === "failed" ? (
                     <Button asChild variant="outline">
-                      <a href="/login">{t("sessionSignIn")}</a>
+                      <TenantAnchor href="/login">{t("sessionSignIn")}</TenantAnchor>
                     </Button>
                   ) : null}
                 </div>

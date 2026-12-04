@@ -20,6 +20,7 @@ from ar_api.auth.lockout import lockout_subject
 from ar_api.auth.mode import AuthMode, resolve_auth_mode
 from ar_api.auth.oidc import OidcClient
 from ar_api.auth.session import new_session, remember_profile
+from ar_api.auth.tenant_hint import clean_slug, slug_of
 from ar_api.deps import expose
 from ar_common.errors import (
     ErrorCode,
@@ -138,7 +139,9 @@ async def _finish_login(
 ) -> JSONResponse:
     session_id, csrf = await _open_session(request, result, amr=amr, step_up=step_up)
     response = JSONResponse({"ok": True})
-    write_session_cookies(response, request.app.state.settings, session_id, csrf)
+    write_session_cookies(
+        response, request.app.state.settings, session_id, csrf, slug=slug_of(request)
+    )
     return response
 
 
@@ -156,7 +159,7 @@ async def _password_attempt(  # noqa: PLR0911, PLR0912
 ) -> JSONResponse:
     email = str(payload.get("email", "")).strip()
     password = str(payload.get("password", ""))
-    subject = lockout_subject(email or "missing")
+    subject = lockout_subject(email or "missing", slug_of(request))
     try:
         locked = await request.app.state.login_lockout.retry_after(subject)
     except UnavailableError as exc:
@@ -227,13 +230,17 @@ async def oidc_start(
     request: Request,
     purpose: Annotated[str, Query()] = "",
     next_path: Annotated[str, Query(alias="next")] = "/",
+    tenant: Annotated[str, Query()] = "",
 ) -> Response:
     """Send the browser to the customer's identity provider."""
     if resolve_auth_mode(request.app.state.settings) is not AuthMode.OIDC:
         raise NotFoundError()
+    # The browser comes back from the provider with no header, so the workspace it is
+    # signing in to is kept with the sign-in it started.
+    workspace = slug_of(request) or clean_slug(tenant)
     try:
         url = await _oidc(request).authorization_url(
-            purpose=purpose or "login", next_path=next_path
+            purpose=purpose or "login", next_path=next_path, workspace=workspace
         )
     except LoginError as exc:
         return _problem(request, UnavailableError(exc.code))
@@ -248,7 +255,8 @@ async def oidc_callback(request: Request, code: str = "", state: str = "") -> Re
         raise NotFoundError()
     try:
         claims, stored = await _oidc(request).complete(code=code, state=state)
-        result = await resolve_oidc_claims(request, claims)
+        workspace = clean_slug(stored.get("workspace"))
+        result = await resolve_oidc_claims(request, claims, workspace=workspace)
     except LoginError as exc:
         if exc.code == "mfa_required":
             return RedirectResponse("/login?error=mfa", status_code=302)
@@ -259,7 +267,7 @@ async def oidc_callback(request: Request, code: str = "", state: str = "") -> Re
     session_id, csrf = await _open_session(request, result, amr=factors, step_up=step_up)
     target = stored.get("next") or "/"
     redirect = RedirectResponse(target if target.startswith("/") else "/", status_code=302)
-    write_session_cookies(redirect, request.app.state.settings, session_id, csrf)
+    write_session_cookies(redirect, request.app.state.settings, session_id, csrf, slug=workspace)
     return redirect
 
 
@@ -272,7 +280,7 @@ async def logout(request: Request) -> JSONResponse:
     await request.app.state.sessions.delete(principal.session_id)
     # Sign-in is in-app, so logging out is just dropping the session and its cookies.
     response = JSONResponse({"ok": True})
-    clear_session_cookies(response, request.app.state.settings)
+    clear_session_cookies(response, request.app.state.settings, slug=slug_of(request))
     return response
 
 
@@ -385,7 +393,15 @@ async def password_reset(request: Request, body: dict[str, object] | None = None
             if identity is not None:
                 token = await request_reset(identity, email)
     if token is not None:
-        link = reset_link(str(request.app.state.settings.public_url), token)
+        # The link is opened before anyone is signed in, so it names the workspace.
+        from ar_api.auth.identity import _login_binding  # noqa: PLC0415
+
+        _store, binding, _engine = await _login_binding(request)
+        link = reset_link(
+            str(request.app.state.settings.public_url),
+            token,
+            binding.slug if binding is not None else "",
+        )
         minutes = get_settings().password_reset_ttl_minutes
         sent = await asyncio.to_thread(
             send_install_mail,

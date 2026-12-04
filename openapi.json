@@ -207,6 +207,16 @@
               "default": "/",
               "title": "Next"
             }
+          },
+          {
+            "name": "tenant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Tenant"
+            }
           }
         ],
         "responses": {

@@ -1,13 +1,11 @@
 "use client";
 
 import { Bot, MessageSquare, Plus, Search, Star } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
-
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
 import { PageHeader } from "@/components/page-header";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,12 +21,13 @@ import {
 } from "@/components/ui/table";
 import { api } from "@/lib/api";
 import { loadSession } from "@/lib/session";
+import { useTenantRouter } from "@/lib/use-tenant-router";
 
 import type { AgentSummary } from "./types";
 
 export function AgentCatalogue() {
   const t = useTranslations("agents");
-  const router = useRouter();
+  const router = useTenantRouter();
   const latestLoad = useRef(0);
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [query, setQuery] = useState("");
@@ -111,10 +110,10 @@ export function AgentCatalogue() {
         actions={
           canCreate ? (
             <Button asChild>
-              <Link href="/agents/new" className="gap-2">
+              <TenantLink href="/agents/new" className="gap-2">
                 <Plus size={16} aria-hidden="true" />
                 {t("create")}
-              </Link>
+              </TenantLink>
             </Button>
           ) : undefined
         }
@@ -204,7 +203,7 @@ export function AgentCatalogue() {
             </Button>
           ) : canCreate ? (
             <Button className="mt-5" asChild>
-              <Link href="/agents/new">{t("create")}</Link>
+              <TenantLink href="/agents/new">{t("create")}</TenantLink>
             </Button>
           ) : null}
         </div>
@@ -238,9 +237,9 @@ export function AgentCatalogue() {
                         </span>
                         <div className="min-w-0">
                           <h3 className="font-semibold">
-                            <Link href={`/agents/${agent.id}`} className="hover:underline">
+                            <TenantLink href={`/agents/${agent.id}`} className="hover:underline">
                               {agent.name}
-                            </Link>
+                            </TenantLink>
                           </h3>
                           <p className="mt-0.5 line-clamp-2 text-[var(--muted-foreground)]">
                             {agent.description || t("noDescription")}

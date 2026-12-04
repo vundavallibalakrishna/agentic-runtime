@@ -1,5 +1,5 @@
 import { expect, test } from "./support/harness";
-import { signInAs } from "./support/sign-in";
+import { apiHeaders, signInAs } from "./support/sign-in";
 
 const shots = process.env.E2E_SCREENSHOT_DIR ?? "e2e/screenshots";
 
@@ -8,9 +8,8 @@ test("research mode streams a cited report and a sources panel", async ({ page }
   // Research reads the document library, so the notes it should cite are uploaded first,
   // the way a person adds a document.
   const cookies = await page.context().cookies();
-  const csrf = cookies.find((cookie) => cookie.name === "ar_csrf")?.value ?? "";
   const uploaded = await page.request.post("/api/v1/library-documents", {
-    headers: { "x-csrf-token": csrf },
+    headers: apiHeaders(cookies),
     multipart: {
       upload: {
         name: "kite-notes.md",

@@ -47,6 +47,7 @@ import { ListPagination } from "@/components/common/list-pagination";
 import { ReferencePicker } from "@/components/common/reference-picker";
 import { useCursorPage } from "@/components/common/use-cursor-page";
 import { WorkspacePanel } from "@/components/computer/workspace-panel";
+import { TenantAnchor } from "@/components/tenant-link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isAvailableAgent } from "@/lib/agent-availability";
@@ -62,6 +63,7 @@ import {
   waitForResume,
 } from "@/lib/stream/reconnect";
 import { emptyStream, type PlanStep, reduceStream, type StreamState } from "@/lib/stream/reducer";
+import { currentSlug, tenantHeaders, tenantPath } from "@/lib/tenant";
 import { cn } from "@/lib/utils";
 
 type Item = Record<string, unknown>;
@@ -334,7 +336,11 @@ export function ChatScreen() {
     setAgentProblem(false);
     const params = new URLSearchParams(window.location.search);
     params.delete("agent");
-    window.history.replaceState(null, "", `/chat${params.size ? `?${params}` : ""}`);
+    window.history.replaceState(
+      null,
+      "",
+      tenantPath(currentSlug(), `/chat${params.size ? `?${params}` : ""}`),
+    );
   }
 
   async function chooseModel(next: string, refreshOnly = false) {
@@ -463,7 +469,11 @@ export function ChatScreen() {
       conversationRequest.current?.abort();
       const params = new URLSearchParams(window.location.search);
       params.delete("conversation");
-      window.history.replaceState(null, "", `/chat${params.size ? `?${params}` : ""}`);
+      window.history.replaceState(
+        null,
+        "",
+        tenantPath(currentSlug(), `/chat${params.size ? `?${params}` : ""}`),
+      );
       runRef.current = "";
       selectConversation("");
       setMessages([]);
@@ -555,7 +565,11 @@ export function ChatScreen() {
       setConversationLoading(true);
       const params = new URLSearchParams(window.location.search);
       params.set("conversation", id);
-      window.history.replaceState(null, "", `/chat?${params.toString()}`);
+      window.history.replaceState(
+        null,
+        "",
+        tenantPath(currentSlug(), `/chat?${params.toString()}`),
+      );
       setBanner("");
       let body: Item & { messages?: Item[]; jobs?: Item[] };
       try {
@@ -620,7 +634,7 @@ export function ChatScreen() {
     setConversationAgentId(typeof created.agentId === "string" ? created.agentId : "");
     const params = new URLSearchParams(window.location.search);
     params.set("conversation", id);
-    window.history.replaceState(null, "", `/chat?${params.toString()}`);
+    window.history.replaceState(null, "", tenantPath(currentSlug(), `/chat?${params.toString()}`));
     setHistoryQuery("");
     historyPage.setPage(1);
     setConversations((current) => [created, ...current]);
@@ -678,7 +692,7 @@ export function ChatScreen() {
         const response = await fetch(`/api/v1/runs/${id}/events`, {
           credentials: "include",
           signal,
-          headers: streamHeaders(state.lastSeq),
+          headers: { ...streamHeaders(state.lastSeq), ...tenantHeaders() },
         });
         if (!response.ok || !response.body) {
           attempt += 1;
@@ -752,7 +766,7 @@ export function ChatScreen() {
       if (lateRunRef.current !== id) return;
       const response = await fetch(`/api/v1/runs/${id}/events`, {
         credentials: "include",
-        headers: streamHeaders(seq),
+        headers: { ...streamHeaders(seq), ...tenantHeaders() },
       }).catch(() => null);
       if (!response?.ok) continue;
       const found = lateMemoryEvents(await response.text(), seq);
@@ -1920,14 +1934,14 @@ export function ChatScreen() {
                         ) : null}
                         {message.role === "assistant" &&
                         traceOf(message, id === latestAssistantId ? runId : "") ? (
-                          <a
+                          <TenantAnchor
                             aria-label={t("viewTrace")}
                             title={t("viewTrace")}
                             className="flex size-8 items-center justify-center rounded-md text-xs text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
                             href={`/runs/${traceOf(message, id === latestAssistantId ? runId : "")}`}
                           >
                             <ArrowUpRight size={15} aria-hidden="true" />
-                          </a>
+                          </TenantAnchor>
                         ) : null}
                         {message.role === "assistant" && !failedHere ? (
                           <FeedbackButtons
@@ -2305,12 +2319,12 @@ export function ChatScreen() {
                       <ErrorMessage error={cancelError} />
                     </div>
                     {runId ? (
-                      <a
+                      <TenantAnchor
                         className="mt-2 inline-block underline"
                         href={`/runs/${encodeURIComponent(runId)}`}
                       >
                         {t("viewTrace")}
-                      </a>
+                      </TenantAnchor>
                     ) : null}
                   </div>
                 ) : null}
@@ -2353,18 +2367,18 @@ export function ChatScreen() {
                         {t("refreshChat")}
                       </Button>
                       {runIssue.runId ? (
-                        <a
+                        <TenantAnchor
                           className="underline"
                           href={`/runs/${encodeURIComponent(runIssue.runId)}`}
                         >
                           {t("viewTrace")}
-                        </a>
+                        </TenantAnchor>
                       ) : null}
                       {runIssue.status === "waiting_approval" ||
                       runIssue.status === "waiting_input" ? (
-                        <a className="underline" href="/inbox">
+                        <TenantAnchor className="underline" href="/inbox">
                           {t("openInbox")}
-                        </a>
+                        </TenantAnchor>
                       ) : null}
                     </div>
                   </div>

@@ -1,16 +1,15 @@
 "use client";
 
 import { Plug } from "lucide-react";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { ActionStatus } from "@/components/common/detail-state";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
 import { EmptyState } from "@/components/common/management-layout";
 import { PageHeader } from "@/components/page-header";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -227,7 +226,7 @@ export function ConnectorsScreen({ slug }: { slug?: string }) {
         actions={
           selected ? (
             <Button asChild variant="outline">
-              <Link href="/connectors">{t("back")}</Link>
+              <TenantLink href="/connectors">{t("back")}</TenantLink>
             </Button>
           ) : null
         }
@@ -292,7 +291,7 @@ export function ConnectorsScreen({ slug }: { slug?: string }) {
                     const proof = proofOf(row);
                     return (
                       <li key={rowSlug}>
-                        <Link
+                        <TenantLink
                           className="flex h-full flex-col rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 hover:bg-[var(--muted)]"
                           href={`/connectors/${rowSlug}`}
                         >
@@ -306,7 +305,7 @@ export function ConnectorsScreen({ slug }: { slug?: string }) {
                             {String(row.summary)}
                           </p>
                           <p className="mt-auto pt-3 text-sm underline">{t("open")}</p>
-                        </Link>
+                        </TenantLink>
                       </li>
                     );
                   })}
@@ -400,9 +399,9 @@ export function ConnectorsScreen({ slug }: { slug?: string }) {
             </ul>
             {proofOf(detail) === "live" ? (
               <p className="mt-4 text-sm">
-                <Link className="underline" href="/agents">
+                <TenantLink className="underline" href="/agents">
                   {t("attach")}
-                </Link>
+                </TenantLink>
               </p>
             ) : (
               <p className="mt-4 text-sm">{t("notOffered")}</p>

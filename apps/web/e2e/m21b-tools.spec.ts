@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, openToolCall, type Page, test } from "./support/harness";
-import { signInAs } from "./support/sign-in";
+import { apiHeaders, signInAs } from "./support/sign-in";
 
 const shots = process.env.E2E_SCREENSHOT_DIR ?? "../../docs/testing/m21b";
 
@@ -60,7 +60,9 @@ test("general tools are visible in the catalogue, the builder and chat", async (
   await page.getByRole("checkbox", { name: "Web search" }).uncheck();
   await capture(page, "builder");
 
-  const catalogue = await page.request.get("/api/v1/agents");
+  const catalogue = await page.request.get("/api/v1/agents", {
+    headers: apiHeaders(await page.context().cookies()),
+  });
   const body = (await catalogue.json()) as {
     items?: { id: string; slug?: string }[];
     data?: { id: string; slug?: string }[];

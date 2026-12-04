@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
+import { TenantAnchor } from "@/components/tenant-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
@@ -128,12 +129,12 @@ function SourceBrowser({ citations }: { citations: CitationChip[] }) {
         <p className="text-sm text-[var(--muted-foreground)]">{t("sourceNoPassage")}</p>
       )}
       {selected.documentId ? (
-        <a
+        <TenantAnchor
           className="inline-block break-words text-sm underline"
           href={`/documents/${encodeURIComponent(selected.documentId)}${selected.anchor ? `#${encodeURIComponent(selected.anchor)}` : ""}`}
         >
           {t("openSourceDocument")}
-        </a>
+        </TenantAnchor>
       ) : null}
       {selected.uri ? (
         <p className="break-all text-xs text-[var(--muted-foreground)]">{selected.uri}</p>

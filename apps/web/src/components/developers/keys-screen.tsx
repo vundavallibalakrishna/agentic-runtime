@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { CodeSample } from "@/components/common/code-sample";
 import { ActionStatus, DetailState } from "@/components/common/detail-state";
@@ -11,6 +9,7 @@ import { EmptyState, ManagementLayout } from "@/components/common/management-lay
 import { SettingsMode } from "@/components/common/settings-mode";
 import { PageHeader } from "@/components/page-header";
 import { PermissionGate } from "@/components/permission-gate";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -277,9 +276,9 @@ export function KeysScreen() {
               <CodeSample title={t("secretTitle")} value={secret} />
               <CodeSample title={t("checkTitle")} value={check} />
               <p className="text-sm">
-                <Link className="underline" href="/developers">
+                <TenantLink className="underline" href="/developers">
                   {t("nextNotes")}
-                </Link>
+                </TenantLink>
               </p>
             </section>
           ) : null}

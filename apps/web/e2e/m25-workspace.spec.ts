@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "./support/harness";
-import { signInAs } from "./support/sign-in";
+import { apiHeaders, signInAs } from "./support/sign-in";
 
 const shots = process.env.E2E_SCREENSHOT_DIR ?? "../../docs/testing/m25";
 
@@ -39,15 +39,9 @@ async function capture(page: Page, name: string) {
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-async function csrf(page: Page) {
-  const cookies = await page.context().cookies();
-  return cookies.find((cookie) => cookie.name === "ar_csrf")?.value ?? "";
-}
-
 test("knowledge, memory, skills and a cited chat", async ({ page }) => {
   await signIn(page);
-  const token = await csrf(page);
-  const headers = { "x-csrf-token": token };
+  const headers = apiHeaders(await page.context().cookies());
 
   const library = await page.request.post("/api/v1/library-documents", {
     headers,
@@ -90,7 +84,7 @@ test("knowledge, memory, skills and a cited chat", async ({ page }) => {
   });
   expect(agent.ok()).toBeTruthy();
   const agentId = ((await agent.json()) as { id: string }).id;
-  const current = await page.request.get(`/api/v1/agents/${agentId}`);
+  const current = await page.request.get(`/api/v1/agents/${agentId}`, { headers });
   const detail = (await current.json()) as { definition?: Record<string, unknown> };
   const definition = {
     ...(detail.definition ?? {}),

@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { ActionStatus, DetailState } from "@/components/common/detail-state";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
@@ -17,6 +15,7 @@ import {
   deliveryTargets,
   NO_DELIVERY,
 } from "@/components/routines/delivery-fields";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -403,12 +402,12 @@ export function SchedulesScreen() {
       <PageHeader body={t("body")} title={t("title")} />
       <ActionStatus busy={busy} busyLabel={busyLabel} notice={notice} />
       {runId ? (
-        <Link
+        <TenantLink
           className="mb-4 inline-block text-sm underline"
           href={`/runs/${encodeURIComponent(runId)}`}
         >
           {t("openRun")}
-        </Link>
+        </TenantLink>
       ) : null}
       <DetailState
         loading={false}
@@ -753,9 +752,12 @@ export function SchedulesScreen() {
                             .join(" · ")}
                         </p>
                         {row.runId ? (
-                          <Link className="block break-all underline" href={`/runs/${row.runId}`}>
+                          <TenantLink
+                            className="block break-all underline"
+                            href={`/runs/${row.runId}`}
+                          >
                             {t("openRun")} · {row.runId}
-                          </Link>
+                          </TenantLink>
                         ) : null}
                       </li>
                     ))}

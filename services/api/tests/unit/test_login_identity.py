@@ -21,8 +21,13 @@ from ar_testing.demo_people import DEV_TENANT_ID, catalogue
 from ar_testing.memory_identity import MemoryIdentityStore, memory_identity
 
 
-def _served(slug: str = "dev") -> tuple[Request, object, MemoryIdentityStore]:
-    """A request to an application that serves the demo tenant under this slug."""
+def _served(
+    slug: str = "dev", *, named: str | None = None
+) -> tuple[Request, object, MemoryIdentityStore]:
+    """A request to an application that serves the demo tenant under this slug.
+
+    ``named`` is the workspace the request names in its ``X-AR-Tenant`` header.
+    """
     store = demo_store()
     store.tenant_binding = TenantBinding(
         DEV_TENANT_ID,
@@ -38,8 +43,14 @@ def _served(slug: str = "dev") -> tuple[Request, object, MemoryIdentityStore]:
     state = SimpleNamespace(
         chat=store, identity_provider=lambda ctx: memory_identity(store, ctx).store
     )
+    headers = [] if named is None else [(b"x-ar-tenant", named.encode())]
     request = Request(
-        {"type": "http", "app": SimpleNamespace(state=state), "state": {"request_id": "login-test"}}
+        {
+            "type": "http",
+            "app": SimpleNamespace(state=state),
+            "state": {"request_id": "login-test"},
+            "headers": headers,
+        }
     )
     return request, store, identity  # type: ignore[return-value]
 
@@ -99,3 +110,20 @@ async def test_an_application_that_serves_no_tenant_signs_nobody_in() -> None:
     store.tenant_binding = None  # type: ignore[attr-defined]
     with pytest.raises(LoginError, match="invalid_credentials"):
         await resolve_password_login(request, "admin@dev.local", DEV_PASSWORD)
+
+
+async def test_a_request_that_names_its_workspace_signs_in_to_it() -> None:
+    request, _store, _identity = _served("dev", named="dev")
+    resolved = await resolve_password_login(request, "approver@dev.local", DEV_PASSWORD)
+    assert resolved["tenant_id"] == str(DEV_TENANT_ID)
+
+
+@pytest.mark.parametrize("named", ["acme", "dev-2", "dev/../x", "-dev", "d e v"])
+async def test_a_request_that_names_another_workspace_signs_nobody_in(named: str) -> None:
+    # The right address and password, under a workspace this person is not in, or under
+    # something that is not a workspace name at all: the same refusal as a wrong password.
+    # A header that names nonsense is not read as "no workspace named".
+    request, _store, _identity = _served("dev", named=named)
+    with pytest.raises(LoginError) as refused:
+        await resolve_password_login(request, "approver@dev.local", DEV_PASSWORD)
+    assert refused.value.code == "invalid_credentials"

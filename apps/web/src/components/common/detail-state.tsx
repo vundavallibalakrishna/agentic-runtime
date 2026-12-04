@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { TenantLink } from "@/components/tenant-link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableScroll } from "@/components/ui/table";
@@ -11,7 +11,7 @@ import { ApiError, apiErrorGuidance, type DisplayError } from "@/lib/api";
 export function BackButton({ href, children }: { href: string; children: React.ReactNode }) {
   return (
     <Button asChild variant="outline">
-      <Link href={href}>{children}</Link>
+      <TenantLink href={href}>{children}</TenantLink>
     </Button>
   );
 }

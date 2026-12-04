@@ -3,13 +3,13 @@
 import { Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { BackButton } from "@/components/common/detail-state";
 import { Facts } from "@/components/common/facts";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
 import { EmptyState } from "@/components/common/management-layout";
 import { PageHeader } from "@/components/page-header";
+import { TenantAnchor } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -185,9 +185,12 @@ export function LibraryScreen() {
                   return (
                     <TableRow className="hover:bg-[var(--muted)]" key={id}>
                       <TableCell className="min-w-56">
-                        <a className="font-semibold hover:underline" href={`/documents/${id}`}>
+                        <TenantAnchor
+                          className="font-semibold hover:underline"
+                          href={`/documents/${id}`}
+                        >
                           {text(item.title)}
-                        </a>
+                        </TenantAnchor>
                         <p className="mt-0.5 break-all text-[var(--muted-foreground)]">
                           {text(item.filename)}
                         </p>
@@ -230,12 +233,12 @@ export function LibraryScreen() {
                           {t("delete")}
                         </Button>
                         <Button asChild className="h-8 text-xs" variant="outline">
-                          <a
+                          <TenantAnchor
                             aria-label={`${t("open")}: ${text(item.title)}`}
                             href={`/documents/${id}`}
                           >
                             {t("open")}
-                          </a>
+                          </TenantAnchor>
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -293,7 +296,9 @@ function ComparePicker({ items }: { items: Row[] }) {
         ))}
         {ready ? (
           <Button asChild className="self-end">
-            <a href={`/documents/compare?left=${left}&right=${right}`}>{t("compare")}</a>
+            <TenantAnchor href={`/documents/compare?left=${left}&right=${right}`}>
+              {t("compare")}
+            </TenantAnchor>
           </Button>
         ) : (
           <Button className="self-end" disabled type="button">
@@ -463,7 +468,7 @@ function DocumentChatAction() {
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
       <p className="max-w-xl text-sm text-[var(--muted-foreground)]">{t("chatWorkHelp")}</p>
       <Button asChild variant="outline">
-        <a href="/chat">{t("chatWork")}</a>
+        <TenantAnchor href="/chat">{t("chatWork")}</TenantAnchor>
       </Button>
     </div>
   );

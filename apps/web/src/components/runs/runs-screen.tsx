@@ -1,15 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
-
 import { AppShell } from "@/components/app-shell";
 import { ErrorMessage } from "@/components/common/detail-state";
 import { ListPagination } from "@/components/common/list-pagination";
 import { EmptyState } from "@/components/common/management-layout";
 import { useCursorPage } from "@/components/common/use-cursor-page";
 import { PageHeader } from "@/components/page-header";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -165,7 +164,7 @@ export function RunsScreen() {
                   </TableCell>
                   <TableCell className="text-right">
                     <Button asChild className="whitespace-nowrap" variant="outline">
-                      <Link href={`/runs/${run.id}`}>{t("trace")}</Link>
+                      <TenantLink href={`/runs/${run.id}`}>{t("trace")}</TenantLink>
                     </Button>
                   </TableCell>
                 </TableRow>

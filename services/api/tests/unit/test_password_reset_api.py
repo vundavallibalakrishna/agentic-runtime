@@ -111,7 +111,8 @@ def test_the_mailed_link_sets_a_new_password_once(mail: Any) -> None:
     found = re.search(r"(https?://\S+/reset-password\?token=(\S+))", _body(message))
     assert found, "the mail carries a link, not a bare token"
     public = str(client.app.state.settings.public_url).rstrip("/")  # type: ignore[attr-defined]
-    assert found.group(1).startswith(f"{public}/reset-password?token=")
+    # The link names the workspace: it is opened before anyone is signed in.
+    assert found.group(1).startswith(f"{public}/t/dev/reset-password?token=")
     token = found.group(2)
 
     short = client.post(

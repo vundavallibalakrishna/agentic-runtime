@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-
 import { DetailState } from "@/components/common/detail-state";
 import { ListPagination, usePagedRows } from "@/components/common/list-pagination";
 import { EmptyState } from "@/components/common/management-layout";
+import { TenantLink } from "@/components/tenant-link";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -367,12 +366,12 @@ function RunResults({
                   />
                 ) : null}
                 {row.runId ? (
-                  <Link
+                  <TenantLink
                     className="mt-2 inline-block underline"
                     href={`/runs/${encodeURIComponent(row.runId)}`}
                   >
                     {t("openCaseRun")}
-                  </Link>
+                  </TenantLink>
                 ) : null}
               </li>
             ))}
