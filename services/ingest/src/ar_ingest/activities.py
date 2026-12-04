@@ -7,8 +7,8 @@ from typing import Any  # noqa: TC003
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
-from ar_common.temporal_worker import heartbeating
 from ar_common.time import utcnow
+from ar_domain.durable.heartbeat import heartbeating
 from ar_domain.knowledge.pipeline import embedding_error, ingest_document_async, needs_admin
 from ar_domain.knowledge.syncing import acl_sync, delete_document
 from ar_domain.models.embedding import EmbeddingFailedError, EmbeddingUnconfiguredError

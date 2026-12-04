@@ -93,28 +93,16 @@ def _layout_job(data: bytes, filename: str, media_type: str) -> tuple[Any, ...]:
     from ar_domain.documents.extract import ExtractError  # noqa: PLC0415
     from ar_domain.documents.layout import parse_layout  # noqa: PLC0415
 
-    _limit_torch()
     try:
         return ("ok", parse_layout(data, filename=filename, media_type=media_type))
     except ExtractError as exc:
         return ("unreadable", exc.code, exc.message)
 
 
-def _limit_torch() -> None:
-    """Hold the layout models to one core too, where they are installed."""
-    try:
-        import torch  # noqa: PLC0415
-    except ImportError:
-        return
-    if torch.get_num_threads() != 1:
-        torch.set_num_threads(1)
-
-
 def _markdown_job(raw: bytes, mime_type: str, name: str, max_bytes: int) -> tuple[Any, ...]:
     """In the child: the file as markdown, or why it cannot be read."""
     from ar_domain.knowledge.parse import ParseError, parse_bytes  # noqa: PLC0415
 
-    _limit_torch()
     try:
         return ("ok", parse_bytes(raw, mime_type=mime_type, name=name, max_bytes=max_bytes))
     except ParseError as exc:
