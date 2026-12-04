@@ -7,18 +7,39 @@ from typing import Any  # noqa: TC003
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
+from ar_common.temporal_worker import heartbeating
+from ar_common.time import utcnow
 from ar_domain.knowledge.pipeline import embedding_error, ingest_document_async, needs_admin
 from ar_domain.knowledge.syncing import acl_sync, delete_document
 from ar_domain.models.embedding import EmbeddingFailedError, EmbeddingUnconfiguredError
 from ar_domain.readmodel.activity import repository_activity
 
 _STORE: Any = None
+_CLIENT: Any = None
 _NON_RETRYABLE = frozenset({"unsupported_format", "too_large", "access_denied"})
 
 
 def bind_store(store: Any) -> None:
     global _STORE  # noqa: PLW0603
     _STORE = store
+
+
+def bind_client(client: Any) -> None:
+    """The workflow client the sweep hands documents over with."""
+    global _CLIENT  # noqa: PLW0603
+    _CLIENT = client
+
+
+@activity.defn(name="sweep_document_intake")
+async def sweep_intake_activity() -> dict[str, int]:
+    """One pass over documents that are not final and have no live work behind them."""
+    engine_for = getattr(_STORE, "engine_for", None)
+    if _CLIENT is None or engine_for is None:
+        # No database behind this process: every document is read where it is added.
+        return {"restarted": 0, "failed": 0, "unreachable": 0}
+    from ar_domain.knowledge.sweep import sweep_intake  # noqa: PLC0415
+
+    return await sweep_intake(await engine_for(), _CLIENT)
 
 
 def process_store() -> Any:
@@ -39,35 +60,124 @@ def _store() -> Any:
 @activity.defn(name="ingest_document")
 @repository_activity(process_store)
 async def ingest_document_activity(payload: dict[str, Any]) -> dict[str, Any]:
+    """Read one stored file and put it in its collection's index.
+
+    Safe to run again: it reads the stored file, replaces the document's passages and
+    overwrites the row. It reports to the workflow engine while it works, so a worker
+    that dies is noticed in seconds, and it saves each stage as it is reached.
+    """
     store = _store()
     document_id = uuid.UUID(str(payload["document_id"]))
     raw_b64 = payload.get("raw_b64")
     raw = base64.b64decode(raw_b64) if isinstance(raw_b64, str) and raw_b64 else b""
+    from ar_domain.durable.flush import flush_store  # noqa: PLC0415
     from ar_domain.durable.hydrate import reload_document  # noqa: PLC0415
+    from ar_domain.knowledge.syncing import close_jobs  # noqa: PLC0415
 
     await reload_document(store, document_id)
+    document = store.knowledge_documents.get(document_id)
+    if not isinstance(document, dict) or document.get("status") == "deleted":
+        # Removed while it waited its turn: there is nothing to index.
+        return {"status": "deleted", "document_id": str(document_id)}
     if not raw:
-        # A large upload does not travel with the request: it is read from the file store.
+        # The file does not travel with the request: it is read from the file store.
         from ar_domain.knowledge.pipeline import stored_bytes  # noqa: PLC0415
 
         raw = stored_bytes(store, document_id)
-    from ar_domain.durable.flush import flush_store  # noqa: PLC0415
+    from ar_domain.documents.reader import READER_CRASHED, ReaderCrashedError  # noqa: PLC0415
 
-    try:
-        status = await ingest_document_async(store, document_id, raw)
-    except (EmbeddingUnconfiguredError, EmbeddingFailedError) as exc:
-        # The document row carries the reason. Trying again helps only when the model
-        # is set and did not answer; a missing model waits for an administrator.
+    async with heartbeating():
+        try:
+            status = await ingest_document_async(store, document_id, raw)
+        except ReaderCrashedError as exc:
+            # The child that read this file died. The attempt is made again; a file that
+            # ends every reader is failed by the workflow, with this reason.
+            raise ApplicationError(READER_CRASHED, type=READER_CRASHED) from exc
+        except (EmbeddingUnconfiguredError, EmbeddingFailedError) as exc:
+            # The document row carries the reason. Trying again helps only when the model
+            # is set and did not answer; a missing model waits for an administrator.
+            final = needs_admin(embedding_error(exc))
+            if final:
+                close_jobs(store, document, "failed")
+            await flush_store(store)
+            raise ApplicationError(
+                exc.code.value, type=exc.code.value, non_retryable=final
+            ) from exc
+        close_jobs(store, document, status)
         await flush_store(store)
-        raise ApplicationError(
-            exc.code.value, type=exc.code.value, non_retryable=needs_admin(embedding_error(exc))
-        ) from exc
-    await flush_store(store)
-    document = store.knowledge_documents.get(document_id, {})
     error = str(document.get("error") or "")
     if status == "failed" and error in _NON_RETRYABLE:
         raise ApplicationError(error, type=error, non_retryable=True)
     return {"status": status, "document_id": str(document_id)}
+
+
+_WHY = {
+    "timed_out": "Reading this file took longer than the time allowed, on every attempt.",
+    "cancelled": "Reading this file was stopped before it finished.",
+    "worker_error": "This file could not be read. Try sending it again.",
+    "not_finished": "This file was not read in the time allowed. Try sending it again.",
+    "reader_crashed": "Reading this file stopped the reader, on every attempt. "
+    "The file may be damaged.",
+}
+
+
+def _reason(payload: dict[str, Any]) -> tuple[str, str]:
+    code = str(payload.get("reason") or "worker_error")
+    return code, _WHY.get(code, _WHY["worker_error"])
+
+
+@activity.defn(name="mark_ingest_failed")
+@repository_activity(process_store)
+async def mark_ingest_failed_activity(payload: dict[str, Any]) -> dict[str, Any]:
+    """Write ``failed`` on a knowledge document whose indexing ended without a result.
+
+    A row that already has its final state keeps it: the last attempt may have written
+    the real reason (an embedding refusal, a file that cannot be read).
+    """
+    store = _store()
+    document_id = uuid.UUID(str(payload["document_id"]))
+    from ar_domain.durable.flush import flush_store  # noqa: PLC0415
+    from ar_domain.durable.hydrate import reload_document  # noqa: PLC0415
+    from ar_domain.knowledge.syncing import close_jobs  # noqa: PLC0415
+
+    await reload_document(store, document_id)
+    document = store.knowledge_documents.get(document_id)
+    if not isinstance(document, dict):
+        return {"status": "missing", "document_id": str(document_id)}
+    if document.get("status") in {"pending", "parsing", "embedding"}:
+        code, _words = _reason(payload)
+        document["status"] = "failed"
+        document["error"] = code
+        document["updated_at"] = utcnow()
+        store.knowledge_documents[document_id] = document
+    close_jobs(store, document, str(document.get("status") or ""))
+    await flush_store(store)
+    return {"status": str(document.get("status") or ""), "document_id": str(document_id)}
+
+
+@activity.defn(name="mark_library_failed")
+@repository_activity(process_store)
+async def mark_library_failed_activity(payload: dict[str, Any]) -> dict[str, Any]:
+    """Write ``failed`` on a library document whose reading ended without a result."""
+    store = _store()
+    document_id = uuid.UUID(str(payload["document_id"]))
+    tenant_id = uuid.UUID(str(payload["tenant_id"]))
+    from ar_domain.durable.flush import flush_store  # noqa: PLC0415
+    from ar_domain.durable.m24 import load_library_row  # noqa: PLC0415
+
+    await load_library_row(store, tenant_id, document_id)
+    row = store.library_documents.get(document_id)
+    if not isinstance(row, dict):
+        return {"status": "missing", "document_id": str(document_id)}
+    if row.get("status") == "parsing":
+        code, words = _reason(payload)
+        row["status"] = "failed"
+        row["error_code"] = code
+        row["error_message"] = words
+        row["updated_at"] = utcnow()
+        store.library_documents[document_id] = row
+        await flush_store(store)
+    return {"status": str(row.get("status") or ""), "document_id": str(document_id)}
 
 
 async def _read_outlook(
@@ -133,35 +243,65 @@ async def parse_library_activity(payload: dict[str, Any]) -> dict[str, Any]:
 
     if payload.get("reprocess"):
         from ar_common.offload import run_sync  # noqa: PLC0415
-        from ar_domain.documents.lifecycle import reread  # noqa: PLC0415
+        from ar_domain.documents.lifecycle import _reindex, reread  # noqa: PLC0415
 
         engine = str(payload.get("engine") or "")
         try:
             # Off the loop: a page read by the model waits on the model.
-            await run_sync(lambda: reread(store, actor, document_id, engine=engine))
+            again = await run_sync(lambda: reread(store, actor, document_id, engine=engine))
         except ArError as exc:
             # The file cannot be read. Trying again reads the same file, so the reason
             # goes back to the person who asked.
             return {"status": "failed", "code": exc.code.value, "message": exc.detail}
+        # The request that asked did not wait: the new reading is put into the
+        # collections the document is in, here.
+        await _reindex(store, actor, again)
         await flush_store(store)
         return {"status": "ready", "document_id": str(document_id)}
-    if isinstance(row, dict) and str(row.get("filename") or "").lower().endswith(".msg"):
+    if not isinstance(row, dict) or row.get("status") not in {"parsing", "failed"}:
+        # Read already (an earlier attempt finished and the answer was lost), or removed.
+        status = str(row.get("status") or "missing") if isinstance(row, dict) else "missing"
+        return {"status": status, "document_id": str(document_id)}
+    if str(row.get("filename") or "").lower().endswith(".msg"):
         return await _read_outlook(store, library, actor, document_id, row)
-    try:
-        saved = library.finish_parse(actor, document_id)
-    except NotFoundError:
-        # The row or its bytes are not visible here yet. The retry reads them again.
-        raise
-    except ArError as exc:
-        # The file cannot be read, and the row now says why. Trying again reads the same
-        # file, so the reason goes back to the person who uploaded it.
+    async with heartbeating():
+        try:
+            saved = await _read_library(library, actor, document_id)
+        except NotFoundError:
+            # The row or its bytes are not visible here yet. The retry reads them again.
+            raise
+        except ArError as exc:
+            if row.get("status") != "failed":
+                # The file store or another service did not answer. The file itself may
+                # be fine: the attempt is made again, and the workflow writes the
+                # failure if every attempt ends this way.
+                raise
+            # The file cannot be read, and the row now says why. Trying again reads the
+            # same file, so the reason goes back to the person who uploaded it.
+            await flush_store(store)
+            return {"status": "failed", "code": exc.code.value, "message": exc.detail}
         await flush_store(store)
-        return {"status": "failed", "code": exc.code.value, "message": exc.detail}
-    except Exception:
-        await flush_store(store)
-        raise
-    await flush_store(store)
     return {"status": str(saved.get("status") or "ready"), "document_id": str(document_id)}
+
+
+async def _read_library(library: Any, actor: Any, document_id: uuid.UUID) -> dict[str, Any]:
+    """Read a staged library file: in a child process on the worker, here otherwise."""
+    from ar_domain.documents import reader  # noqa: PLC0415
+    from ar_domain.documents.extract import ExtractError  # noqa: PLC0415
+
+    if not reader.in_processes():
+        found: dict[str, Any] = library.finish_parse(actor, document_id)
+        return found
+    data, filename, media_type = library.staged_bytes(actor, document_id)
+    reading: Any
+    try:
+        reading = await reader.read_layout(data, filename=filename, media_type=media_type)
+    except ExtractError as exc:
+        reading = exc
+    except reader.ReaderCrashedError as exc:
+        raise ApplicationError(reader.READER_CRASHED, type=reader.READER_CRASHED) from exc
+    saved: dict[str, Any] = library.finish_parse(actor, document_id, reading=reading)
+    return saved
 
 
 @activity.defn(name="sync_source")

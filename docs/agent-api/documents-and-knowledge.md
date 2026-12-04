@@ -12,9 +12,26 @@ curl -s {{BASE_URL}}/api/v1/files:upload \
 
 Form fields: `upload` (the file), `mime_type`, `expires_after_seconds`,
 `replaces_file_id`. These four are snake_case; JSON bodies are camelCase. The reply:
-`id`, `name`, `mimeType`, `sizeBytes`, `status`, and `documentId` once the file has been
-read into the library. `415` means the type is not accepted and `413` that it is too
+`id`, `name`, `mimeType`, `sizeBytes`, `status`, and `documentId`, the file's document in
+the library. `415` means the type is not accepted and `413` that it is too
 large; `GET /api/v1/files:limits` says what is.
+
+The upload answers at once: it stores the file and does not wait for it to be read.
+Reading a long or scanned file takes minutes and is done by a worker afterwards.
+
+- `status` is about the stored file (`ready` once it is saved and scanned).
+- `documentStatus` is how far the reading is: `parsing`, `ready` or `failed`.
+- To follow it, ask `GET /api/v1/library-documents/{documentId}` every few seconds until
+  `status` is `ready` or `failed`. A failed document carries `errorCode` and
+  `errorMessage`. Every document ends in one of the two; none is left `parsing`.
+
+You do not have to wait before adding the file to a knowledge base (the collection
+reads the file itself, and its document has its own status, below) or before attaching
+it to a question (the turn waits for the reading).
+
+Sending the same file again is safe: it answers with the same file and document. This
+is what to do after a lost answer or a time-out. Two sends of the same file in the same
+instant: one is taken and the other gets `409`; send it again.
 
 Needs `chat:use`.
 
@@ -45,8 +62,12 @@ curl -s {{BASE_URL}}/api/v1/knowledge/collections \
   -d '{"slug":"policies","name":"Policies","visibility":"tenant"}'
 ```
 
-**Add files you uploaded.** Up to 100 at a time; each must be ready and uploaded by the
-same account:
+**Add files you uploaded.** Up to 100 at a time; each must be uploaded by the same
+account. The answer is `202` at once, with one document per file in `pending`; a worker
+reads and indexes it. Ask `GET /api/v1/knowledge/documents/{id}` every few seconds:
+`status` moves through `pending`, `parsing` and `embedding` to `indexed`, or to `failed`
+with the reason in `error`. Adding a file that is already in the collection answers with
+the document it made, so the call can be repeated after a lost answer:
 
 ```bash
 curl -s {{BASE_URL}}/api/v1/knowledge/collections/$COLLECTION_ID/documents \

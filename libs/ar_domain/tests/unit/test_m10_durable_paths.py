@@ -12,7 +12,6 @@ from typing import Any, ClassVar
 
 import pytest
 
-from ar_common.settings import get_settings
 from ar_common.time import utcnow
 from ar_domain.chat.service import ChatService
 from ar_domain.demo_ids import demo_id
@@ -819,56 +818,37 @@ async def test_ingest_uses_the_worker_when_temporal_is_up(monkeypatch: pytest.Mo
     service = demo_store()
     missing = uuid.uuid4()
     assert ingest_document(service, missing, b"") == "missing"
-    over = int(get_settings().ingest_inline_max_bytes) + 1
-    assert await ingest_or_enqueue(service, missing, b"x" * over) == "missing"
+    # No database behind the store: the document is indexed where it is.
+    assert await ingest_or_enqueue(service, missing, b"x") == "missing"
     service._ingest_worker = True
     service.temporal_client = object()
     assert await ingest_or_enqueue(service, missing, b"hi") == "missing"
 
     started: dict[str, object] = {}
 
-    class _Handle:
-        def __init__(self, hang: bool) -> None:
-            self.hang = hang
-
-        async def result(self) -> str:
-            if self.hang:
-                await asyncio.sleep(30)
-            return "indexed"
-
     class _Client:
-        def __init__(self, hang: bool = False) -> None:
-            self.hang = hang
-
-        async def start_workflow(self, *_args: object, **kwargs: object) -> _Handle:
+        async def start_workflow(self, *_args: object, **kwargs: object) -> object:
             started.update(kwargs)
-            return _Handle(self.hang)
+            # A worker that never finishes: the request does not wait for it.
+            return asyncio.get_running_loop().create_future()
 
     service._ingest_worker = False
+    service.durable_engine = object()
     service.temporal_client = _Client()
 
     async def _flushed(_store: object) -> None:
         return None
 
-    async def _reloaded(_store: object, document_id: uuid.UUID) -> None:
-        service.knowledge_documents[document_id] = {"id": document_id, "status": "indexed"}
-
     monkeypatch.setattr("ar_domain.durable.flush.flush_store", _flushed)
-    monkeypatch.setattr("ar_domain.durable.hydrate.reload_document", _reloaded)
-    assert await ingest_or_enqueue(service, _DOC, b"# week") == "indexed"
+    service.knowledge_documents[_DOC] = {"id": _DOC, "status": "pending"}
+    answered = await asyncio.wait_for(ingest_or_enqueue(service, _DOC), timeout=5)
+    # Handed to the worker under the document's one workflow id; the answer is the row
+    # as it stands.
+    assert answered == "pending"
     assert started["task_queue"] == "ar-ingest"
-
-    service.temporal_client = _Client(hang=True)
-
-    async def _timeout(*args: object, **_kwargs: object) -> None:
-        awaitable = args[0] if args else None
-        close = getattr(awaitable, "close", None)
-        if close is not None:
-            close()
-        raise TimeoutError
-
-    monkeypatch.setattr(asyncio, "wait_for", in_this_thread(_timeout, asyncio.wait_for))
-    assert await ingest_or_enqueue(service, missing, b"late") == "missing"
+    assert started["id"] == f"ingest-{_DOC}"
+    assert await ingest_or_enqueue(service, missing) == "missing"
+    service.durable_engine = None
     await _delete_stored_chunks(service, _DOC)
 
     class _Delete:
@@ -967,6 +947,9 @@ async def test_workers_poll_and_retry(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("ar_ingest.worker.Client.connect", _up)
     monkeypatch.setattr("ar_ingest.worker.Worker", _Worker)
     monkeypatch.setattr("ar_ingest.worker._prepare_store", _bound)
+    # The worker reads in child processes once it runs. This test only starts and stops
+    # it, and must not leave that switched on for the tests that follow.
+    monkeypatch.setattr("ar_ingest.worker._read_in_children", lambda: None)
     with pytest.raises(asyncio.CancelledError):
         await run_ingest()
 

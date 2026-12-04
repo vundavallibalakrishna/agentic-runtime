@@ -52,22 +52,38 @@ export function LibraryScreen() {
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const page = await api<{ items?: Row[] }>("/api/v1/library-documents");
-      setItems(page.items ?? []);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t("error"));
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+  // `quiet` is the refresh while documents are being read: the list stays on screen, and
+  // a refresh that fails is left for the next one.
+  const load = useCallback(
+    async (quiet = false) => {
+      if (!quiet) {
+        setLoading(true);
+        setError("");
+      }
+      try {
+        const page = await api<{ items?: Row[] }>("/api/v1/library-documents");
+        setItems(page.items ?? []);
+      } catch (caught) {
+        if (!quiet) setError(caught instanceof Error ? caught.message : t("error"));
+      } finally {
+        if (!quiet) setLoading(false);
+      }
+    },
+    [t],
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // An upload answers before a long file is read. While any document is being read, the
+  // list is read again every few seconds, so its status changes without a reload.
+  const reading = items.some((item) => text(item.status) === "parsing");
+  useEffect(() => {
+    if (!reading) return;
+    const timer = window.setInterval(() => void load(true), 3000);
+    return () => window.clearInterval(timer);
+  }, [reading, load]);
 
   async function upload(file: File | undefined) {
     if (!file || busy) return;
@@ -190,6 +206,12 @@ export function LibraryScreen() {
                               : text(item.status)
                             : t("ready")}
                         </Badge>
+                        {text(item.status) === "failed" &&
+                        text(item.errorMessage ?? item.error_message) ? (
+                          <p className="mt-1 max-w-xs break-words text-xs text-[var(--destructive)]">
+                            {text(item.errorMessage ?? item.error_message)}
+                          </p>
+                        ) : null}
                       </TableCell>
                       <TableCell className="text-right">
                         <Button

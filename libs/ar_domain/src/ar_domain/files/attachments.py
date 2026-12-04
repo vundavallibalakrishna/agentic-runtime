@@ -7,6 +7,8 @@ with its conversation: a later turn still has what an earlier message attached.
 
 from __future__ import annotations
 
+import asyncio
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import PurePosixPath
@@ -19,6 +21,11 @@ if TYPE_CHECKING:
 
 INPUTS = "inputs"
 _KIB = 1024
+# The library status of a document the ingest worker has not finished reading.
+_BEING_READ = "parsing"
+_POLL_S = 1.0
+# What a prompt shows in place of the text of a file that is not read yet.
+NOT_READ_YET = "This file is still being read. Its text is not available in this turn yet."
 
 
 # How much of an attached document a prompt shows before the model reads the rest with a tool.
@@ -150,8 +157,62 @@ def _library_excerpt(
             continue
         raw = row.get("id")
         document_id = raw if isinstance(raw, uuid.UUID) else None
+        if row.get("status") == _BEING_READ:
+            return document_id, NOT_READ_YET
         return document_id, _reading(row.get("passages"), context_window=context_window)
     return None, ""
+
+
+async def await_attached_reading(store: Any, run_id: uuid.UUID) -> list[uuid.UUID]:
+    """Wait for the ingest worker to finish reading the files attached to this run's chat.
+
+    An upload answers before a long file is read, so a question can arrive first. The turn
+    waits here, on the worker, where no request is held open, for up to
+    ``AR_ATTACHMENT_READ_WAIT_S``. Each finished reading replaces the row this process
+    holds. Returns the documents still being read when the wait ended: the prompt then
+    says so for each, in place of its text.
+    """
+    from ar_common.settings import get_settings  # noqa: PLC0415
+    from ar_domain.documents.library import (  # noqa: PLC0415
+        _install_library_row,
+        _load_library_id,
+    )
+
+    waiting = _being_read(store, run_id)
+    deadline = time.monotonic() + float(get_settings().attachment_read_wait_s)
+    while waiting and time.monotonic() < deadline:
+        await asyncio.sleep(_POLL_S)
+        for document_id, tenant_id in list(waiting.items()):
+            loaded = await _load_library_id(store, tenant_id, str(document_id))
+            if loaded is None or loaded.get("status") == _BEING_READ:
+                continue
+            _install_library_row(store, loaded)
+            del waiting[document_id]
+    return list(waiting)
+
+
+def _being_read(store: Any, run_id: uuid.UUID) -> dict[uuid.UUID, uuid.UUID]:
+    """Library documents of this run's attached files that are still being read, by tenant."""
+    run = getattr(store, "runs", {}).get(run_id)
+    files = getattr(store, "files", {})
+    documents = getattr(store, "library_documents", None)
+    if not isinstance(run, dict) or not isinstance(documents, dict):
+        return {}
+    tenant_id = run.get("tenant_id")
+    digests = {
+        str(files[item.file_id].get("sha256") or "")
+        for item in conversation_attachments(store, run.get("conversation_id"))
+    } - {""}
+    return {
+        row["id"]: tenant_id
+        for row in list(documents.values())
+        if isinstance(row, dict)
+        and isinstance(row.get("id"), uuid.UUID)
+        and isinstance(tenant_id, uuid.UUID)
+        and row.get("tenant_id") == tenant_id
+        and row.get("status") == _BEING_READ
+        and row.get("content_hash") in digests
+    }
 
 
 def _reading(passages: object, *, context_window: int | None) -> str:

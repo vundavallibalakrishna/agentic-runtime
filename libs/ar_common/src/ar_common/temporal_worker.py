@@ -1,11 +1,43 @@
 """Options every Temporal worker starts with. Build ids: docs/07-ops/ci-cd.md §6."""
 
+import asyncio
+import contextlib
 import os
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
     from typing import Any
+
+_BEAT_EVERY_S = 2
+
+
+@contextlib.asynccontextmanager
+async def heartbeating() -> AsyncIterator[None]:
+    """Report to Temporal while the body runs. Outside an activity this does nothing.
+
+    Temporal retries an activity that stops reporting, so a worker that died is noticed
+    in seconds and not when the whole activity's time runs out.
+    """
+    from temporalio import activity  # noqa: PLC0415
+
+    task = asyncio.create_task(_beat()) if activity.in_activity() else None
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+
+async def _beat() -> None:
+    from temporalio import activity  # noqa: PLC0415
+
+    while True:
+        activity.heartbeat()
+        await asyncio.sleep(_BEAT_EVERY_S)
 
 
 def temporal_worker_kwargs() -> dict[str, Any]:

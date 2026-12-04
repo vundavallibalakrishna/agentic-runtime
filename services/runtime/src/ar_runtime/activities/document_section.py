@@ -7,9 +7,9 @@ from typing import Any  # noqa: TC003
 
 from temporalio import activity
 
+from ar_common.temporal_worker import heartbeating
 from ar_domain.readmodel.activity import repository_activity
 from ar_runtime.activities.expire_approval import current_store, process_store
-from ar_runtime.activities.heartbeat import heartbeating
 
 
 @activity.defn(name="document_section")

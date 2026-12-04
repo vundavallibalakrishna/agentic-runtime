@@ -31,6 +31,7 @@ Default = value when unset (dev-oriented); `(required)` = startup fails without 
 | `AR_APPROVAL_NOTIFY_EMAIL` | empty | Extra mailbox that receives approval mail, in addition to the approvers named by the policy. Empty sends only to those approvers | [spec 09](../03-specs/09-policy-approvals.md) |
 | `AR_APPROVAL_WAIT_S` | `86400` | How long a run waits for an approval or a person's answer before the workflow expires the wait | [spec 07](../03-specs/07-agent-runtime.md), [spec 09](../03-specs/09-policy-approvals.md) |
 | `AR_ASGI_SERVER` | `uvicorn` | `uvicorn` or `granian` for api/channels/gateways | [stack](../stack.md) |
+| `AR_ATTACHMENT_READ_WAIT_S` | `300` | How long a chat turn waits, on the worker, for an attached file the ingest worker is still reading. After that the turn tells the model the file is not read yet | [spec 13](../03-specs/13-files-artifacts.md) |
 | `AR_AUDIT_ARCHIVE_BUCKET` | `ar-audit-archive` | Object Lock bucket for audit archives | [spec 17](../03-specs/17-audit-usage-metering.md) |
 | `AR_AUTH_MODE` | empty (`password` in dev and ci, `oidc` otherwise) | `password` or `oidc`. Password is not the Helm default | [ADR-0031](../02-architecture/adr/ADR-0031-oidc-production-identity.md) |
 | `AR_BILLING_CURRENCY` | `INR` | Currency of platform model prices and the default `tenants.billing_currency` | [spec 17](../03-specs/17-audit-usage-metering.md) |
@@ -152,9 +153,12 @@ Default = value when unset (dev-oriented); `(required)` = startup fails without 
 | `AR_GUARDRAIL_INPUT_ALIAS` | `fast` | Model alias for the input safety classifier (empty disables) | [prompt-injection §4](../06-security/prompt-injection.md) |
 | `AR_GUARDRAIL_OUTPUT_ALIAS` | `fast` | Model alias for the output safety classifier (empty disables) | [prompt-injection §4](../06-security/prompt-injection.md) |
 | `AR_HTTP_USER_AGENT` | `agentic-runtime` | The User-Agent every outbound request carries, and the name a site's robots.txt is matched on (the part before any `/`). An install that reads public pages adds a contact address, for example `acme-agents/1.0 (+https://acme.example/contact)` | [spec 08](../03-specs/08-tool-registry-mcp.md) |
-| `AR_INGEST_ACTIVITY_CONCURRENCY` | `32` | Per worker | [spec 10](../03-specs/10-knowledge.md) |
-| `AR_INGEST_INLINE_MAX_BYTES` | `262144` | The largest file sent to a connected ingest worker with the request. A larger upload is read by the worker from the file store. With a worker connected the API parses only a larger file that is in no file store | [document tasks](../09-plan/document-tasks.md) |
+| `AR_INGEST_ACTIVITY_CONCURRENCY` | `0` | Documents one ingest worker reads at the same time, each in its own child process on one processor core. `0` is half the machine's cores, and at least 1; the rest of a batch waits in the workflow engine's queue. Raise it on a machine the ingest worker has to itself | [spec 10](../03-specs/10-knowledge.md) |
+| `AR_INGEST_ACTIVITY_TIMEOUT_S` | `1800` | The longest one attempt to read and index a document may take before it is made again. A document whose every attempt ends this way is marked `failed` with the reason | [spec 10](../03-specs/10-knowledge.md) |
+| `AR_INGEST_MAX_AGE_S` | `3600` | A document that is not final, has not changed for this long and has no work running is marked `failed` by the sweep | [spec 10](../03-specs/10-knowledge.md) |
 | `AR_INGEST_MAX_BYTES` | `209715200` | Maximum size of a single ingested document | [spec 10](../03-specs/10-knowledge.md) |
+| `AR_INGEST_STALE_S` | `120` | A document that is not final and has not changed for this long is handed to the ingest worker again by the sweep. Work that is in fact running is joined, not started twice | [spec 10](../03-specs/10-knowledge.md) |
+| `AR_INGEST_SWEEP_INTERVAL_S` | `30` | How often the sweep looks for documents that are not final and have no work behind them | [spec 10](../03-specs/10-knowledge.md) |
 | `AR_INGEST_SYNC_CONCURRENCY` | `16` | Child workflows per sync | [spec 10](../03-specs/10-knowledge.md) |
 | `AR_INJECTION_CLASSIFIER_TIMEOUT_MS` | `1000` | Timeout for the tool-result injection classifier (fail-open with flag) | [spec 08](../03-specs/08-tool-registry-mcp.md) |
 | `AR_INPUT_WAIT_TIMEOUT_S` | `1800` | Elicitation wait | [spec 07](../03-specs/07-agent-runtime.md) |

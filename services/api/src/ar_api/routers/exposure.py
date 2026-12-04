@@ -529,15 +529,15 @@ async def upload_external_file(  # noqa: PLR0917
     tenant_id = key.get("tenant_id")
     if not isinstance(tenant_id, uuid.UUID):
         raise NotFoundError("agent not found")
-    document_id = await _library_document(
-        store,
-        Actor(tenant_id=tenant_id, user_id=_user_id(key), permissions=frozenset()),
-        data,
-        name,
-        mime,
+    saved.update(
+        await _library_document(
+            store,
+            Actor(tenant_id=tenant_id, user_id=_user_id(key), permissions=frozenset()),
+            data,
+            name,
+            mime,
+        )
     )
-    if document_id:
-        saved["document_id"] = document_id
     return saved
 
 

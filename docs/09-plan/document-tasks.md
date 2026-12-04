@@ -63,9 +63,9 @@ Docling is the layout parser for PDF, Office and HTML on every ingest path.
 `documents/extract.py` reads a format Docling cannot, and it is what a process
 without Docling uses. The ingest image installs Docling. When a Temporal
 client is connected, the API stages the bytes and the ingest worker parses
-them, for a library upload, a collection upload and a reprocess alike. A collection
-upload up to `AR_INGEST_INLINE_MAX_BYTES` travels with the request; a larger
-one is read by the worker from the file store. When Docling should have read
+them, for a library upload, a collection upload and a reprocess alike. The request
+does not wait for the reading, and the worker reads every file from the file store
+in a child process. When Docling should have read
 a file and did not, the fallback's text is kept and the document's metadata
 says so: `parser` is `fallback` and `parserNote` gives the reason
 (`layout_parser_failed:<error type>`, `layout_parser_not_installed` or

@@ -5,9 +5,9 @@ from typing import Any  # noqa: TC003
 
 from temporalio import activity
 
+from ar_common.temporal_worker import heartbeating
 from ar_domain.readmodel.activity import repository_activity
 from ar_runtime.activities.expire_approval import current_store, process_store
-from ar_runtime.activities.heartbeat import heartbeating
 
 
 @activity.defn(name="execute_chat_turn")
@@ -64,7 +64,11 @@ async def execute_chat_turn(payload: dict[str, Any]) -> dict[str, str]:
         else payload.get("names")
     )
     names = [str(item) for item in raw_names] if isinstance(raw_names, list) else []
+    from ar_domain.files.attachments import await_attached_reading  # noqa: PLC0415
+
     async with heartbeating():
+        # An upload answers before a long file is read: wait here for the reading.
+        await await_attached_reading(store, run_id)
         await store.generate(run_id, text, names)
     await flush_store(store)
     runs = getattr(store, "runs", None)
