@@ -19,21 +19,26 @@ from ar_common.temporal_worker import temporal_unavailable_fields, temporal_work
 from ar_ingest.activities import (
     acl_sync_activity,
     audit_activity,
+    bind_client,
     bind_store,
     delete_document_activity,
     ingest_document_activity,
+    mark_ingest_failed_activity,
+    mark_library_failed_activity,
     migrate_activity,
     parse_library_activity,
     reindex_abandon_activity,
     reindex_documents_activity,
     reindex_prepare_activity,
     reindex_switch_activity,
+    sweep_intake_activity,
     sync_source_activity,
 )
 from ar_ingest.main import TASK_QUEUE
 from ar_ingest.workflows.acl_sync import AclSyncWorkflow
 from ar_ingest.workflows.delete_document import DeleteDocumentWorkflow
 from ar_ingest.workflows.ingest_document import IngestDocumentWorkflow
+from ar_ingest.workflows.intake_sweep import IntakeSweepWorkflow, ensure_sweep_schedule
 from ar_ingest.workflows.library_parse import LibraryParseWorkflow
 from ar_ingest.workflows.migrate_retrieval_store import MigrateRetrievalStoreWorkflow
 from ar_ingest.workflows.reindex_collection import ReindexCollectionWorkflow
@@ -48,6 +53,7 @@ def ingest_workflows() -> list[type]:
     return [
         IngestDocumentWorkflow,
         LibraryParseWorkflow,
+        IntakeSweepWorkflow,
         DeleteDocumentWorkflow,
         SourceSyncWorkflow,
         AclSyncWorkflow,
@@ -62,6 +68,9 @@ def ingest_activities() -> list[Callable[..., Any]]:
     return [
         ingest_document_activity,
         parse_library_activity,
+        mark_ingest_failed_activity,
+        mark_library_failed_activity,
+        sweep_intake_activity,
         sync_source_activity,
         acl_sync_activity,
         delete_document_activity,
@@ -72,6 +81,21 @@ def ingest_activities() -> list[Callable[..., Any]]:
         migrate_activity,
         audit_activity,
     ]
+
+
+def read_concurrency() -> int:
+    """How many documents this worker reads at once: ``AR_INGEST_ACTIVITY_CONCURRENCY``.
+
+    Each is read in its own child process on one processor core. Unset (0) is half the
+    machine's cores, and at least one: the other half is left for the API, the database
+    and the other workers, which share the machine in a single-node install. Reading on
+    nearly every core made uploads slow to minutes while a batch was read (4 December
+    2026). The rest of the batch waits in the engine's queue.
+    """
+    import os  # noqa: PLC0415
+
+    asked = int(get_settings().ingest_activity_concurrency)
+    return asked if asked > 0 else max(1, (os.cpu_count() or 2) // 2)
 
 
 def _address() -> str:
@@ -98,6 +122,26 @@ async def _prepare_store() -> None:
     bind_store(store)
 
 
+def _read_in_children() -> None:
+    """Files are read in child processes: as many at once as this worker takes."""
+    from ar_domain.documents import reader  # noqa: PLC0415
+
+    if not reader.in_processes():
+        reader.use_processes(read_concurrency())
+
+
+async def _ensure_sweep(client: Any) -> None:
+    """Ask for the sweep's schedule. A worker that cannot have it still does its work.
+
+    The sweep is what finds a document whose hand-over was lost, so its absence is said
+    loudly; it is asked for again the next time a worker starts.
+    """
+    try:
+        await ensure_sweep_schedule(client, int(get_settings().ingest_sweep_interval_s))
+    except Exception as exc:  # noqa: BLE001 - reading documents does not depend on it
+        _log.warning("intake_sweep_schedule_failed", error=type(exc).__name__)
+
+
 async def run_worker() -> None:
     """Connect and poll. A down frontend is logged and retried."""
     while True:
@@ -110,11 +154,15 @@ async def run_worker() -> None:
                 timeout=5,
             )
             await _prepare_store()
+            bind_client(client)
+            await _ensure_sweep(client)
+            _read_in_children()
             worker = Worker(
                 client,
                 task_queue=TASK_QUEUE,
                 workflows=ingest_workflows(),
                 activities=ingest_activities(),
+                max_concurrent_activities=read_concurrency(),
                 **temporal_worker_kwargs(),
             )
             _log.info("temporal_connected", queue=TASK_QUEUE)

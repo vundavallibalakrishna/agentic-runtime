@@ -15,7 +15,6 @@ import pytest
 
 from ar_common.settings import get_settings, set_settings
 from ar_domain.demo_ids import demo_id
-from ar_domain.durable.waiting import request_wait_seconds
 from ar_domain.files import attachments
 from ar_domain.files.attachments import (
     NOT_READ_YET,
@@ -74,14 +73,6 @@ def setting() -> Iterator[Callable[..., None]]:
 @pytest.fixture
 def quick(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(attachments, "_POLL_S", 0.001)
-
-
-def test_a_request_waits_for_the_worker_as_long_as_the_setting_says(
-    setting: Callable[..., None],
-) -> None:
-    assert request_wait_seconds() == 10
-    setting(ingest_request_wait_s=45)
-    assert request_wait_seconds() == 45
 
 
 @pytest.mark.usefixtures("quick")

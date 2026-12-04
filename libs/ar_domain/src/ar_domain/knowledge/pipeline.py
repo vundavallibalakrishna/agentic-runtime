@@ -13,7 +13,7 @@ from ar_common.time import utcnow
 from ar_domain.knowledge.boilerplate import block_settings, repeated_in_collection, without_repeated
 from ar_domain.knowledge.chunker import chunk_markdown
 from ar_domain.knowledge.dates import note_dates
-from ar_domain.knowledge.embedding import embed_for_collection
+from ar_domain.knowledge.embedding import embedder_for_collection
 from ar_domain.knowledge.index_text import indexed_text, passage_context
 from ar_domain.knowledge.metrics import INGEST_DOCUMENTS, INGEST_STAGE
 from ar_domain.knowledge.parse import ParseError, parse_bytes
@@ -54,8 +54,9 @@ async def ingest_document_async(store: Any, document_id: uuid.UUID, raw: bytes) 
     document["status"] = "parsing"
     document["version_hash"] = digest
     document["size_bytes"] = len(raw)
+    await _save_stage(store, document)
     try:
-        markdown = _parse(document, raw)
+        markdown = await _read(document, raw)
     except ParseError as exc:
         document["status"] = "failed"
         document["error"] = exc.code
@@ -64,6 +65,7 @@ async def ingest_document_async(store: Any, document_id: uuid.UUID, raw: bytes) 
     document["summary"] = _summary(markdown)
     note_dates(document, raw)
     document["status"] = "embedding"
+    await _save_stage(store, document)
     try:
         drafts, vectors, dropped = await _passages(
             store,
@@ -82,6 +84,7 @@ async def ingest_document_async(store: Any, document_id: uuid.UUID, raw: bytes) 
     version = int(collection.get("index_version") or 1)
     await _replace_chunks(store, document, collection, (drafts, vectors), version)
     document["status"] = "indexed"
+    document["updated_at"] = utcnow()
     document["indexed_at"] = utcnow()
     document["error"] = None
     _stats(store, collection)
@@ -90,6 +93,18 @@ async def ingest_document_async(store: Any, document_id: uuid.UUID, raw: bytes) 
 
     on_document_changed(store, document)
     return "indexed"
+
+
+async def _save_stage(store: Any, document: dict[str, object]) -> None:
+    """Save the stage a document has reached, where there is a database.
+
+    Whoever asks for the document sees how far it is, and the sweep sees that it moved.
+    """
+    document["updated_at"] = utcnow()
+    if getattr(store, "durable", False):
+        from ar_domain.durable.flush import flush_store  # noqa: PLC0415
+
+        await flush_store(store)
 
 
 async def index_into_version(
@@ -121,6 +136,26 @@ async def index_into_version(
     )
     document["repeated_blocks_dropped"] = dropped
     await _replace_chunks(store, document, building, (drafts, vectors), version, keep_others=True)
+
+
+async def _read(document: dict[str, object], raw: bytes) -> str:
+    """The file as markdown: in a child process on the ingest worker, here otherwise.
+
+    Reading a long or scanned file is minutes of processor work. In a child, the worker
+    keeps reporting that it is alive, reads other files meanwhile, and survives a parser
+    that crashes.
+    """
+    from ar_domain.documents import reader  # noqa: PLC0415
+
+    if not reader.in_processes():
+        return _parse(document, raw)
+    with INGEST_STAGE.labels(stage="parse").time():
+        return await reader.read_markdown(
+            raw,
+            mime_type=str(document.get("mime_type") or "text/markdown"),
+            name=str(document.get("title") or "document.md"),
+            max_bytes=max_bytes(),
+        )
 
 
 def _parse(document: dict[str, object], raw: bytes) -> str:
@@ -161,14 +196,10 @@ async def _passages(
     texts = [indexed_text(title, list(draft.heading_path), draft.text) for draft in drafts]
     await refresh_registry(store)
     with INGEST_STAGE.labels(stage="embed").time():
-        vectors = embed_for_collection(store, collection, texts)
+        # The call only talks to the provider. On a thread, so the loop goes on (and the
+        # worker keeps reporting that it is alive) while the provider answers.
+        vectors = await asyncio.to_thread(embedder_for_collection(store, collection), texts)
     return drafts, vectors, dropped
-
-
-def _inline_max_bytes() -> int:
-    from ar_common.settings import get_settings  # noqa: PLC0415
-
-    return int(get_settings().ingest_inline_max_bytes)
 
 
 def stored_bytes(store: Any, document_id: uuid.UUID) -> bytes:
@@ -187,65 +218,34 @@ def _stored_file(store: Any, document_id: uuid.UUID) -> object:
     return document.get("raw_file_id") if isinstance(document, dict) else None
 
 
-async def ingest_or_enqueue(store: Any, document_id: uuid.UUID, raw: bytes) -> str:
-    """Index here, or hand the file to the ingest worker when one is connected.
+async def ingest_or_enqueue(store: Any, document_id: uuid.UUID, raw: bytes | None = None) -> str:
+    """Hand the document to the ingest worker, or index it here when there is none.
 
-    A connected worker parses: its image has the layout parser and the converters, the
-    API's has not, and reading a file there does not hold up the API. A small
-    file travels with the request to the worker. A file over
-    ``AR_INGEST_INLINE_MAX_BYTES`` is too large for that, so the worker reads it from
-    the file store, where an upload already is. Only a large file that is in no file
-    store is still parsed here.
+    With a worker connected the caller's part ends when the row is saved: the worker
+    reads the file from the file store, indexes it and writes every status, and this
+    answers with the document as it stands (``pending``). Nothing waits for the worker
+    and nothing reads the file here as well: two readers of one document wrote two sets
+    of passages. A start that does not get through leaves the row ``pending`` for the
+    sweep. A process with no worker (no database, or the worker itself) indexes here,
+    from ``raw`` or from the stored file; so does a document that was not made from a
+    stored file, whose bytes only the caller has.
     """
-    client = getattr(store, "temporal_client", None)
-    if (
-        client is None
-        or getattr(store, "_ingest_worker", False)
-        or not hasattr(client, "start_workflow")
-    ):
-        return await ingest_document_async(store, document_id, raw)
-    payload: dict[str, object] = {"document_id": str(document_id)}
-    large = len(raw) > _inline_max_bytes()
-    if not large:
-        import base64  # noqa: PLC0415
+    from ar_domain.durable.intake import client_of, reads_here, start_ingest  # noqa: PLC0415
 
-        payload["raw_b64"] = base64.b64encode(raw).decode("ascii")
-    elif _stored_file(store, document_id) is None:
+    client = client_of(store)
+    if reads_here(store):
+        data = raw if raw is not None else stored_bytes(store, document_id)
+        return await ingest_document_async(store, document_id, data)
+    if raw is not None and _stored_file(store, document_id) is None:
+        # The document was not made from a stored file, so the worker has nothing to
+        # read: these bytes exist only with the caller.
         return await ingest_document_async(store, document_id, raw)
     from ar_domain.durable.flush import flush_store  # noqa: PLC0415
-    from ar_domain.durable.hydrate import reload_document  # noqa: PLC0415
-    from ar_domain.durable.waiting import request_wait_seconds, worker_result  # noqa: PLC0415
 
     await flush_store(store)
-    digest = hashlib.sha256(raw).hexdigest()[:16]
-    handle = await client.start_workflow(
-        "IngestDocumentWorkflow",
-        payload,
-        id=f"ingest-{document_id}-{digest}",
-        task_queue="ar-ingest",
-    )
-    try:
-        # A small file is read here when the worker does not answer, so it gets no
-        # longer than the request may wait, and never more than 20 seconds.
-        wait = request_wait_seconds()
-        finished, _answer = await worker_result(handle, wait if large else min(wait, 20))
-    except Exception:  # the worker wrote the reason on the document
-        await reload_document(store, document_id)
-        raise_embedding_error(store.knowledge_documents.get(document_id))
-        raise
-    if not finished:
-        if not large:
-            return await ingest_document_async(store, document_id, raw)
-        # The worker is still reading a large file. It finishes on its own; parsing the
-        # same file here as well would only produce a second, poorer reading.
-        await reload_document(store, document_id)
-        waiting = store.knowledge_documents.get(document_id)
-        return str(waiting.get("status") or "pending") if isinstance(waiting, dict) else "missing"
-    await reload_document(store, document_id)
-    document = store.knowledge_documents.get(document_id)
-    if isinstance(document, dict):
-        return str(document.get("status") or "indexed")
-    return "missing"
+    await start_ingest(client, document_id=document_id)
+    waiting = store.knowledge_documents.get(document_id)
+    return str(waiting.get("status") or "pending") if isinstance(waiting, dict) else "missing"
 
 
 _UNCONFIGURED = "embedding_unconfigured"

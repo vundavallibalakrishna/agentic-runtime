@@ -25,6 +25,8 @@ from ar_domain.knowledge.store import memory_index
 from ar_domain.knowledge.store_types import SUPPORTED_DIMS, PhysicalCollectionSpec
 from ar_domain.knowledge.syncing import (
     acl_sync,
+    by_external,
+    close_jobs,
     delete_document,
     finish_job,
     open_job,
@@ -554,9 +556,11 @@ class KnowledgeBook:
             )
             if collection.get("acl_mode") == "source" and not requested:
                 principals = [f"user:{actor.user_id}", "tenant:*"]
-        documents = []
-        for raw_id in file_ids:
-            file_id = uuid.UUID(str(raw_id))
+        from ar_domain.durable.intake import ingest_workflow_id  # noqa: PLC0415
+
+        added: list[dict[str, object]] = []
+        for raw_id in dict.fromkeys(str(item) for item in file_ids):
+            file_id = uuid.UUID(raw_id)
             file_row = self.store.files.get(file_id)
             if (
                 not isinstance(file_row, dict)
@@ -565,29 +569,37 @@ class KnowledgeBook:
                 or file_row.get("status") != "ready"
             ):
                 raise ValidationFailedError("files must be ready and owned by you")
-            from ar_domain.durability.store import read_blob  # noqa: PLC0415
-
-            raw = read_blob(self.store, file_id) or b""
-            self._byte_limit(actor, len(raw))
-            document = self._new_document(
-                actor, collection, source, file_row, principals, external_id=str(file_id)
-            )
-            job = open_job(
+            self._byte_limit(actor, int(file_row.get("size_bytes") or 0))
+            # One file is one document in a collection. A re-send (the first answer was
+            # lost on the way, or the person sent it twice) gets the document it made.
+            document = by_external(self.store, source["id"], raw_id)
+            if document is not None and document.get("status") != "deleted":
+                added.append(document)
+                continue
+            if document is None:
+                document = self._new_document(
+                    actor, collection, source, file_row, principals, external_id=raw_id
+                )
+            else:
+                # Removed earlier and sent again: the same row comes back and is indexed again.
+                document.update(
+                    status="pending",
+                    error=None,
+                    version_hash="",
+                    indexed_at=None,
+                    acl_principals=principals,
+                    acl_hash=hashlib.sha256("|".join(sorted(principals)).encode()).hexdigest(),
+                    updated_at=utcnow(),
+                )
+                keep(self.store.knowledge_documents, document["id"], document)
+            open_job(
                 self.store,
                 tenant_id=actor.tenant_id,
                 collection_id=collection_id,
                 source_id=source["id"],  # type: ignore[arg-type]
                 kind="single_document",
                 triggered_by="upload",
-            )
-            status = await ingest_or_enqueue(self.store, uuid.UUID(str(document["id"])), raw)
-            finish_job(job, status="failed" if status == "failed" else "succeeded")
-            self.store.domain_events.append(
-                {
-                    "type": "knowledge.ingestion_completed",
-                    "document_id": str(document["id"]),
-                    "status": status,
-                }
+                workflow_id=ingest_workflow_id(document["id"]),
             )
             remember(
                 self.store,
@@ -598,6 +610,13 @@ class KnowledgeBook:
                 target_id=document["id"],
                 detail={"title": document["title"]},
             )
+            added.append(document)
+        documents = []
+        for document in added:
+            # Saved first, then handed to the worker: the request does not index.
+            if document.get("status") == "pending":
+                status = await ingest_or_enqueue(self.store, uuid.UUID(str(document["id"])))
+                close_jobs(self.store, document, status)
             view = self._document_view(self.store.knowledge_documents[document["id"]])
             view["can_read"] = True
             documents.append(view)

@@ -309,6 +309,8 @@ async def add_member(
 )
 @expose(public=False, permission="knowledge:read")
 async def get_document(document_id: uuid.UUID, request: Request) -> dict[str, object]:
+    # A worker indexes: what it wrote is read before the status is shown.
+    await _fresh(request)
     return _book(request).get_document(actor(request), document_id)
 
 

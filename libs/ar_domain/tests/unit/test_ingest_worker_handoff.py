@@ -1,15 +1,14 @@
-"""Who reads an upload: the ingest worker when one is connected, whatever the size.
+"""Who reads an upload: the ingest worker, and the request never waits for it.
 
-Three faults from the document certification handover of 20 November 2026 are held
-here. A file over ``AR_INGEST_INLINE_MAX_BYTES`` went to the API instead of the worker.
-A layout parser that failed left no trace. The task templates every install has were
-not in the image.
+A request stores the file and its row and asks the worker to start. It does not wait and
+does not read the file itself; a start that fails leaves the row for the sweep. Also held
+here, from the document certification handover of 20 November 2026: a layout parser that
+failed left no trace, and the task templates every install has were not in the image.
 """
 
 from __future__ import annotations
 
 import asyncio
-import base64
 import re
 import uuid
 from pathlib import Path
@@ -17,13 +16,12 @@ from pathlib import Path
 import pytest
 
 from ar_common.errors import ArError, ErrorCode, NotFoundError
-from ar_common.settings import get_settings
 from ar_domain.agents.access import Actor
 from ar_domain.documents import layout, lifecycle
 from ar_domain.documents.create.render import render
 from ar_domain.documents.create.spec import parse
 from ar_domain.documents.extract import ExtractError
-from ar_domain.documents.library import DocumentLibrary
+from ar_domain.documents.library import DocumentLibrary, ingest_bytes
 from ar_domain.documents.lifecycle import reprocess_document
 from ar_domain.documents.templates import resolve_template
 from ar_domain.knowledge import pipeline
@@ -34,7 +32,6 @@ from ar_ingest.activities import (
     parse_library_activity,
 )
 from ar_testing.demo import demo_store
-from ar_testing.sleeping import in_this_thread
 
 _ROOT = Path(__file__).resolve().parents[4]
 
@@ -52,12 +49,19 @@ class _Handle:
 class _Client:
     """Stands where the workflow engine's client is and keeps what it was asked to start."""
 
-    def __init__(self, *, hang: bool = False) -> None:
+    def __init__(self, *, hang: bool = False, down: bool = False) -> None:
         self.hang = hang
+        self.down = down
         self.started: list[dict[str, object]] = []
+        self.options: list[dict[str, object]] = []
 
-    async def start_workflow(self, _name: str, payload: dict[str, object], **_: object) -> _Handle:
+    async def start_workflow(
+        self, _name: str, payload: dict[str, object], **options: object
+    ) -> _Handle:
+        if self.down:
+            raise ConnectionError("the workflow engine did not answer")
         self.started.append(payload)
+        self.options.append(options)
         return _Handle(self.hang)
 
 
@@ -79,6 +83,8 @@ def _upload(store: object, *, size: int) -> tuple[uuid.UUID, uuid.UUID, bytes]:
 def quiet_store(monkeypatch: pytest.MonkeyPatch) -> object:
     """A store whose saves and reloads go nowhere, and whose own parse is counted."""
     store = demo_store()
+    # A database behind the store is what makes the reading the worker's.
+    store.durable_engine = object()
 
     async def _nothing(*_args: object) -> None:
         return None
@@ -97,76 +103,104 @@ def quiet_store(monkeypatch: pytest.MonkeyPatch) -> object:
 
 
 @pytest.mark.asyncio
-async def test_a_large_upload_goes_to_the_worker_by_reference(quiet_store: object) -> None:
+async def test_an_added_document_is_handed_to_the_worker_and_not_read_here(
+    quiet_store: object,
+) -> None:
     store = quiet_store
-    over = int(get_settings().ingest_inline_max_bytes) + 1
-    _file, document_id, raw = _upload(store, size=over)
-    client = _Client()
+    _file, document_id, _raw = _upload(store, size=400_000)
+    client = _Client(hang=True)
     store.temporal_client = client  # type: ignore[attr-defined]
 
-    await ingest_or_enqueue(store, document_id, raw)
+    status = await ingest_or_enqueue(store, document_id)
 
-    # The worker was asked, the bytes did not travel with the request, and the API
-    # did not read the file itself.
-    assert client.started == [{"document_id": str(document_id)}]
+    # The worker was asked, the bytes did not travel with the request, the API did not
+    # read the file, and the answer did not wait for the worker (which never finishes).
+    assert status == "pending"
+    assert client.started[0]["document_id"] == str(document_id)
+    assert "raw_b64" not in client.started[0]
     assert store.parsed_here == []  # type: ignore[attr-defined]
 
 
 @pytest.mark.asyncio
-async def test_a_small_upload_travels_with_the_request(quiet_store: object) -> None:
+async def test_a_document_has_one_workflow_and_a_second_ask_joins_it(quiet_store: object) -> None:
+    from temporalio.common import WorkflowIDConflictPolicy
+
+    store = quiet_store
+    _file, document_id, _raw = _upload(store, size=64)
+    client = _Client()
+    store.temporal_client = client  # type: ignore[attr-defined]
+
+    await ingest_or_enqueue(store, document_id)
+    await ingest_or_enqueue(store, document_id)
+
+    assert [options["id"] for options in client.options] == [f"ingest-{document_id}"] * 2
+    assert client.options[0]["task_queue"] == "ar-ingest"
+    assert client.options[0]["id_conflict_policy"] is WorkflowIDConflictPolicy.USE_EXISTING
+    # The worker is told how long one attempt may take.
+    assert client.started[0]["timeout_s"] == 1800
+
+
+@pytest.mark.asyncio
+async def test_a_start_that_fails_still_answers_and_leaves_the_row_for_the_sweep(
+    quiet_store: object,
+) -> None:
+    store = quiet_store
+    _file, document_id, _raw = _upload(store, size=64)
+    store.temporal_client = _Client(down=True)  # type: ignore[attr-defined]
+
+    assert await ingest_or_enqueue(store, document_id) == "pending"
+    assert store.parsed_here == []  # type: ignore[attr-defined]
+
+
+@pytest.mark.asyncio
+async def test_with_no_workflow_client_the_api_still_does_not_read_the_file(
+    quiet_store: object,
+) -> None:
+    store = quiet_store
+    _file, document_id, _raw = _upload(store, size=64)
+    store.temporal_client = None  # type: ignore[attr-defined]
+
+    # The engine has not answered yet. The row waits; nothing is read in the API.
+    assert await ingest_or_enqueue(store, document_id) == "pending"
+    assert store.parsed_here == []  # type: ignore[attr-defined]
+
+
+@pytest.mark.asyncio
+async def test_a_document_made_from_no_stored_file_is_read_by_its_caller(
+    quiet_store: object,
+) -> None:
     store = quiet_store
     _file, document_id, raw = _upload(store, size=64)
+    store.knowledge_documents[document_id]["raw_file_id"] = None  # type: ignore[attr-defined]
     client = _Client()
     store.temporal_client = client  # type: ignore[attr-defined]
 
     await ingest_or_enqueue(store, document_id, raw)
 
-    assert base64.b64decode(str(client.started[0]["raw_b64"])) == raw
-    assert store.parsed_here == []  # type: ignore[attr-defined]
-
-
-@pytest.mark.asyncio
-async def test_a_large_file_in_no_file_store_is_read_here(quiet_store: object) -> None:
-    store = quiet_store
-    over = int(get_settings().ingest_inline_max_bytes) + 1
-    document_id = uuid.uuid4()
-    store.knowledge_documents[document_id] = {"id": document_id, "status": "pending"}  # type: ignore[attr-defined]
-    client = _Client()
-    store.temporal_client = client  # type: ignore[attr-defined]
-
-    assert await ingest_or_enqueue(store, document_id, b"x" * over) == "indexed"
-
-    # Nothing the worker could read it from, so the only reader left is this process.
+    # No stored file for the worker to read: the bytes exist only with the caller.
     assert client.started == []
     assert store.parsed_here == [document_id]  # type: ignore[attr-defined]
 
 
 @pytest.mark.asyncio
-async def test_a_slow_worker_is_not_raced_on_a_large_file(
-    quiet_store: object, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_a_store_with_no_database_reads_where_it_is(quiet_store: object) -> None:
     store = quiet_store
-    over = int(get_settings().ingest_inline_max_bytes) + 1
-    _file, large_id, large = _upload(store, size=over)
-    _file, small_id, small = _upload(store, size=64)
-    store.temporal_client = _Client(hang=True)  # type: ignore[attr-defined]
-    waits: list[float] = []
+    store.durable_engine = None  # type: ignore[attr-defined]
+    _file, document_id, raw = _upload(store, size=64)
 
-    async def _gave_up(awaitable: object, **limits: float) -> None:
-        waits.append(limits["timeout"])
-        awaitable.close()  # type: ignore[attr-defined]
-        raise TimeoutError
+    assert await ingest_or_enqueue(store, document_id, raw) == "indexed"
+    assert store.parsed_here == [document_id]  # type: ignore[attr-defined]
 
-    monkeypatch.setattr(asyncio, "wait_for", in_this_thread(_gave_up, asyncio.wait_for))
 
-    # The large file stays with the worker: the answer is the document as it stands.
-    assert await ingest_or_enqueue(store, large_id, large) == "pending"
-    assert store.parsed_here == []  # type: ignore[attr-defined]
-    # A small file is still read here when the worker does not answer in time.
-    assert await ingest_or_enqueue(store, small_id, small) == "indexed"
-    assert store.parsed_here == [small_id]  # type: ignore[attr-defined]
-    # Neither request is held longer than the setting allows.
-    assert waits == [get_settings().ingest_request_wait_s] * 2
+@pytest.mark.asyncio
+async def test_the_ingest_worker_reads_what_it_is_handed(quiet_store: object) -> None:
+    store = quiet_store
+    store._ingest_worker = True  # type: ignore[attr-defined]
+    store.temporal_client = _Client()  # type: ignore[attr-defined]
+    _file, document_id, raw = _upload(store, size=64)
+
+    assert await ingest_or_enqueue(store, document_id, raw) == "indexed"
+    assert store.temporal_client.started == []  # type: ignore[attr-defined]
 
 
 def test_the_stored_file_is_what_the_worker_reads() -> None:
@@ -372,45 +406,54 @@ async def test_a_reprocess_is_read_by_the_worker(
 
 
 @pytest.mark.asyncio
-async def test_a_file_the_worker_cannot_read_is_told_to_the_person(
+async def test_a_reread_the_worker_cannot_do_is_told_by_the_worker(
     durable_store: object, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = durable_store
-    actor, document_id = _library_document(store)
+    _actor, document_id = _library_document(store)
+    tenant_id = store.library_documents[document_id]["tenant_id"]  # type: ignore[attr-defined]
 
     def _refuse(*_a: object, **_k: object) -> object:
         raise ExtractError("unsupported", "This kind of file cannot be read.")
 
     monkeypatch.setattr("ar_domain.documents.layout.parse_layout", _refuse)
-    store.temporal_client = _Worker(store)  # type: ignore[attr-defined]
+    bind_store(store)
 
-    with pytest.raises(ArError) as refused:
-        await reprocess_document(store, actor, document_id)
+    answer = await parse_library_activity(
+        {"document_id": str(document_id), "tenant_id": str(tenant_id), "reprocess": True}
+    )
 
-    assert refused.value.code is ErrorCode.UNSUPPORTED_MEDIA_TYPE
-    assert refused.value.detail == "This kind of file cannot be read."
+    assert answer["status"] == "failed"
+    assert answer["code"] == ErrorCode.UNSUPPORTED_MEDIA_TYPE.value
+    assert answer["message"] == "This kind of file cannot be read."
     # The earlier state is kept: nothing was replaced by a reading that failed.
     assert store.library_documents[document_id]["status"] == "failed"  # type: ignore[attr-defined]
 
 
 @pytest.mark.asyncio
-async def test_a_slow_reprocess_answers_with_the_row_as_it_is(
-    durable_store: object, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_a_reprocess_answers_at_once_with_the_row_as_it_is(durable_store: object) -> None:
     store = durable_store
     actor, document_id = _library_document(store)
+    # A worker that never finishes: the request must not wait for it.
     store.temporal_client = _Worker(store, hang=True)  # type: ignore[attr-defined]
 
-    async def _gave_up(awaitable: object, **_limits: float) -> None:
-        awaitable.close()  # type: ignore[attr-defined]
-        raise TimeoutError
-
-    monkeypatch.setattr(asyncio, "wait_for", in_this_thread(_gave_up, asyncio.wait_for))
-
-    waiting = await reprocess_document(store, actor, document_id)
+    waiting = await asyncio.wait_for(reprocess_document(store, actor, document_id), timeout=5)
 
     assert waiting["status"] == "failed"
     assert waiting["id"] == str(document_id)
+
+
+@pytest.mark.asyncio
+async def test_a_reprocess_the_engine_cannot_take_is_refused(durable_store: object) -> None:
+    store = durable_store
+    actor, document_id = _library_document(store)
+    store.temporal_client = _Client(down=True)  # type: ignore[attr-defined]
+
+    with pytest.raises(ArError) as refused:
+        await reprocess_document(store, actor, document_id)
+
+    # A person asked for this, so they are told it did not start.
+    assert refused.value.code is ErrorCode.UNAVAILABLE
 
 
 @pytest.mark.asyncio
@@ -429,69 +472,101 @@ async def test_without_a_worker_the_file_is_read_here_and_strangers_find_nothing
         await reprocess_document(store, actor, document_id)
 
 
-class _EndedPoll:
-    """A workflow whose result poll the workflow service ended before the worker finished."""
-
-    async def result(self) -> dict[str, object]:
-        from temporalio.service import RPCError, RPCStatusCode
-
-        raise RPCError("context deadline exceeded", RPCStatusCode.DEADLINE_EXCEEDED, b"")
-
-
-class _Busy:
-    async def start_workflow(self, *_a: object, **_k: object) -> _EndedPoll:
-        return _EndedPoll()
+def _uploader() -> Actor:
+    return Actor(uuid.uuid4(), uuid.uuid4(), frozenset({"chat:use"}))
 
 
 @pytest.mark.asyncio
-async def test_an_upload_the_worker_is_still_reading_answers_with_the_staged_row(
-    durable_store: object, monkeypatch: pytest.MonkeyPatch
+async def test_an_upload_answers_with_the_staged_row_and_does_not_wait(
+    durable_store: object,
 ) -> None:
-    from ar_domain.documents.library import _parse_on_worker
-
     store = durable_store
-    actor = Actor(uuid.uuid4(), uuid.uuid4(), frozenset({"chat:use"}))
+    worker = _Worker(store, hang=True)
+    store.temporal_client = worker  # type: ignore[attr-defined]
 
-    staged = await _parse_on_worker(
-        store, actor, _Busy(), data=_docx(), filename="long.docx", media_type="", source="upload"
+    staged = await asyncio.wait_for(
+        ingest_bytes(store, _uploader(), data=_docx(), filename="long.docx"), timeout=5
     )
 
-    # The poll ended, not the work: the person gets the row, and the worker finishes it.
+    # The person gets the row at once, and the worker finishes it.
     assert staged["status"] == "parsing"
-    assert staged["id"]
+    assert worker.started[0][2] == f"library-parse-{staged['id']}"
 
 
 @pytest.mark.asyncio
-async def test_an_upload_the_worker_cannot_read_says_why(
+async def test_an_upload_is_taken_while_the_engine_is_down(durable_store: object) -> None:
+    store = durable_store
+    store.temporal_client = _Client(down=True)  # type: ignore[attr-defined]
+
+    staged = await ingest_bytes(store, _uploader(), data=_docx(), filename="long.docx")
+
+    # Stored and waiting: the sweep hands it to the worker when the engine is back.
+    assert staged["status"] == "parsing"
+    assert uuid.UUID(str(staged["id"])) in store.library_documents  # type: ignore[attr-defined]
+
+
+@pytest.mark.asyncio
+async def test_the_same_bytes_sent_while_being_read_are_the_same_document(
+    durable_store: object,
+) -> None:
+    store = durable_store
+    worker = _Worker(store, hang=True)
+    store.temporal_client = worker  # type: ignore[attr-defined]
+    actor = _uploader()
+
+    first = await ingest_bytes(store, actor, data=_docx(), filename="long.docx")
+    again = await ingest_bytes(store, actor, data=_docx(), filename="long.docx")
+
+    assert again["id"] == first["id"]
+    assert again["deduped"] is True
+    assert len(store.library_documents) == 1  # type: ignore[attr-defined]
+    # Both asks name the same work, so the second joins the first.
+    assert [run_id for _name, _payload, run_id in worker.started] == [
+        f"library-parse-{first['id']}"
+    ] * 2
+
+
+@pytest.mark.asyncio
+async def test_a_file_whose_reading_failed_is_read_again_when_sent_again(
+    durable_store: object,
+) -> None:
+    store = durable_store
+    worker = _Worker(store, hang=True)
+    store.temporal_client = worker  # type: ignore[attr-defined]
+    actor = _uploader()
+    first = await ingest_bytes(store, actor, data=_docx(), filename="long.docx")
+    row = store.library_documents[uuid.UUID(str(first["id"]))]  # type: ignore[attr-defined]
+    row.update(status="failed", error_code="timed_out", error_message="It took too long.")
+
+    again = await ingest_bytes(store, actor, data=_docx(), filename="long.docx")
+
+    assert again["id"] == first["id"]
+    assert again["status"] == "parsing"
+    assert again["error_code"] == ""
+    assert len(worker.started) == 2
+
+
+@pytest.mark.asyncio
+async def test_an_upload_the_worker_cannot_read_says_why_on_the_document(
     durable_store: object, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from ar_domain.documents.library import _parse_on_worker
-
     store = durable_store
 
     def _refuse(*_a: object, **_k: object) -> object:
         raise ExtractError("unsupported", "This kind of file cannot be read.")
 
     monkeypatch.setattr("ar_domain.documents.library.parse_layout", _refuse)
-    actor = Actor(uuid.uuid4(), uuid.uuid4(), frozenset({"chat:use"}))
+    store.temporal_client = _Worker(store)  # type: ignore[attr-defined]
+    actor = _uploader()
 
-    with pytest.raises(ArError) as refused:
-        await _parse_on_worker(
-            store,
-            actor,
-            _Worker(store),
-            data=_docx(),
-            filename="odd.docx",
-            media_type="",
-            source="upload",
-        )
+    staged = await ingest_bytes(store, actor, data=_docx(), filename="odd.docx")
 
-    # The reason reaches the person as a refusal, not as a server error after three tries.
-    assert refused.value.code is ErrorCode.UNSUPPORTED_MEDIA_TYPE
-    assert refused.value.detail == "This kind of file cannot be read."
-    failed = [row for row in store.library_documents.values() if row.get("filename") == "odd.docx"]  # type: ignore[attr-defined]
-    assert failed[0]["status"] == "failed"
-    assert failed[0]["error_message"] == "This kind of file cannot be read."
+    # The request was answered before the reading. The reason is on the document, for
+    # whoever asks for it next, and it is not tried again.
+    seen = DocumentLibrary(store).get(actor, uuid.UUID(str(staged["id"])))
+    assert seen["status"] == "failed"
+    assert seen["error_code"] == "unsupported"
+    assert seen["error_message"] == "This kind of file cannot be read."
 
 
 def test_a_container_that_is_not_an_office_file_is_known_by_its_name() -> None:
@@ -510,3 +585,28 @@ def test_a_container_that_is_not_an_office_file_is_known_by_its_name() -> None:
     # An office file is still known by what is inside, whatever it is called.
     assert sniff(_docx(), "renamed.zip", "") == "docx"
     assert sniff(container, "unknown.bin", "") == ""
+
+
+@pytest.mark.asyncio
+async def test_two_sends_of_one_file_in_the_same_instant_tell_the_second_to_send_again(
+    durable_store: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    from ar_common.errors import ConflictError
+
+    store = durable_store
+    store.temporal_client = _Worker(store, hang=True)  # type: ignore[attr-defined]
+
+    async def _lost_the_race(_store: object) -> None:
+        raise IntegrityError("insert", {}, Exception("uq_documents_content_hash"))
+
+    monkeypatch.setattr("ar_domain.durable.flush.flush_store", _lost_the_race)
+
+    # The other request stored the same bytes first. This one stored nothing: it says so
+    # in words, and is not a server error.
+    with pytest.raises(ConflictError) as told:
+        await ingest_bytes(store, _uploader(), data=_docx(), filename="long.docx")
+
+    assert "Send it again" in told.value.detail
+    assert store.temporal_client.started == []  # type: ignore[attr-defined]

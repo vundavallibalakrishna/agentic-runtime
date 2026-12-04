@@ -179,20 +179,28 @@ def _tenant(principal: Principal) -> uuid.UUID:
 
 async def _library_document(
     store: object, who: object, data: bytes, filename: str, media_type: str
-) -> str | None:
-    """The library row for these bytes. A file the library cannot read stays a file."""
+) -> dict[str, object]:
+    """The library document for these bytes: its id and how far its reading is.
+
+    A file the library cannot take (its type, its size) stays a file, with no document.
+    """
     from ar_domain.agents.access import Actor  # noqa: PLC0415
 
     if not isinstance(who, Actor):
-        return None
+        return {}
     try:
         view = await ingest_bytes(
             store, who, data=data, filename=filename, media_type=media_type, source="upload"
         )
+    except ConflictError:
+        # The same bytes arrived twice in the same instant: nothing of this request was
+        # stored. The caller is told, and sends it again.
+        raise
     except ArError:
-        return None
-    found = view.get("id")
-    return str(found) if found else None
+        return {}
+    if not view.get("id"):
+        return {}
+    return {"document_id": str(view["id"]), "document_status": str(view.get("status") or "")}
 
 
 def _page(items: list[dict[str, object]]) -> dict[str, object]:
@@ -911,11 +919,13 @@ async def upload_file(
         expires_after_seconds=expires_after_seconds,
         replaces_file_id=replaces_file_id,
     )
-    document_id = await _library_document(
-        service, actor_from(principal), data, upload.filename or "upload", mime
+    # The answer does not wait for the file to be read: ``document_status`` says how far
+    # the reading is, and the caller asks the document again until it is final.
+    saved.update(
+        await _library_document(
+            service, actor_from(principal), data, upload.filename or "upload", mime
+        )
     )
-    if document_id:
-        saved["document_id"] = document_id
     return saved
 
 

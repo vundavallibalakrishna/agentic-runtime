@@ -132,9 +132,11 @@ CATALOGUE_ENV: frozenset[str] = frozenset(
         "AR_GUEST_MAX_TTL_DAYS",
         "AR_GUEST_SESSION_TTL_S",
         "AR_INGEST_ACTIVITY_CONCURRENCY",
-        "AR_INGEST_INLINE_MAX_BYTES",
+        "AR_INGEST_ACTIVITY_TIMEOUT_S",
+        "AR_INGEST_MAX_AGE_S",
         "AR_INGEST_MAX_BYTES",
-        "AR_INGEST_REQUEST_WAIT_S",
+        "AR_INGEST_STALE_S",
+        "AR_INGEST_SWEEP_INTERVAL_S",
         "AR_INGEST_SYNC_CONCURRENCY",
         "AR_INJECTION_CLASSIFIER_TIMEOUT_MS",
         "AR_INPUT_WAIT_TIMEOUT_S",
@@ -509,11 +511,17 @@ class BaseServiceSettings(BaseSettings):
     tool_gateway_grace_s: int = Field(default=60, ge=0, le=300)
     document_listed_item_cap: int = Field(default=40, ge=1)
     ingest_max_bytes: int = Field(default=209_715_200, ge=1)
-    ingest_inline_max_bytes: int = Field(default=256 * 1024, ge=1)
-    # How long an upload, a re-read or an add to a knowledge base waits for the ingest
-    # worker before it answers with the document as it stands. Short on purpose: a
-    # request held for minutes is cut off by a proxy in front; the caller asks again.
-    ingest_request_wait_s: float = Field(default=10, ge=0, le=600)
+    # Reads the ingest worker runs at the same time, each in a child process on one core.
+    # 0 means half the machine's cores, and at least 1. The rest wait in the engine's queue.
+    ingest_activity_concurrency: int = Field(default=0, ge=0, le=256)
+    # The longest one read-and-index attempt may take before it is tried again.
+    ingest_activity_timeout_s: int = Field(default=1800, ge=60, le=86_400)
+    # How often the sweep looks for documents that are not final and have no live work.
+    ingest_sweep_interval_s: int = Field(default=30, ge=5, le=3600)
+    # A document untouched for this long, and not final, is given to the worker again.
+    ingest_stale_s: int = Field(default=120, ge=10, le=86_400)
+    # A document untouched for this long, with no work running, is marked failed.
+    ingest_max_age_s: int = Field(default=3600, ge=60, le=604_800)
     # How long a chat turn waits, on the worker, for a file attached to it that is still
     # being read. After that the turn says the file is not read yet.
     attachment_read_wait_s: float = Field(default=300, ge=0, le=900)

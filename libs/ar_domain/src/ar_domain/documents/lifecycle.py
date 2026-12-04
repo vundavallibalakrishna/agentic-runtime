@@ -222,53 +222,37 @@ async def reprocess_document(
     """
 
     from ar_common.errors import ArError, ErrorCode  # noqa: PLC0415
-    from ar_common.ids import new_id  # noqa: PLC0415
     from ar_common.offload import run_sync  # noqa: PLC0415
     from ar_domain.documents.library import (  # noqa: PLC0415
         DocumentLibrary,
-        _install_library_row,
-        _load_library_id,
     )
     from ar_domain.durable.flush import flush_store  # noqa: PLC0415
-    from ar_domain.durable.waiting import request_wait_seconds, worker_result  # noqa: PLC0415
+    from ar_domain.durable.intake import (  # noqa: PLC0415
+        client_of,
+        reads_here,
+        start_library_read,
+    )
 
     row = _owned(store, actor, document_id)
-    client = getattr(store, "temporal_client", None)
-    if (
-        client is None
-        or getattr(store, "durable_engine", None) is None
-        or not hasattr(client, "start_workflow")
-        or getattr(store, "_ingest_worker", False)
-    ):
+    client = client_of(store)
+    if reads_here(store):
         again: dict[str, object] = await run_sync(
             lambda: reprocess(store, actor, document_id, engine=engine)
         )
         return again
     await flush_store(store)
-    handle = await client.start_workflow(
-        "LibraryParseWorkflow",
-        {
-            "document_id": str(document_id),
-            "tenant_id": str(actor.tenant_id),
-            "reprocess": True,
-            "engine": engine,
-        },
-        id=f"library-reprocess-{document_id}-{new_id()}",
-        task_queue="ar-ingest",
+    started = await start_library_read(
+        client, tenant_id=actor.tenant_id, document_id=document_id, reprocess=True, engine=engine
     )
-    library = DocumentLibrary(store)
-    finished, answer = await worker_result(handle, request_wait_seconds())
-    if not finished:
-        # The worker is still reading. It finishes on its own; the row is as it was.
-        return library._view(row, detail=True)
-    if isinstance(answer, dict) and answer.get("status") == "failed":
-        raise ArError(ErrorCode(str(answer.get("code"))), str(answer.get("message") or ""))
-    loaded = await _load_library_id(store, actor.tenant_id, str(document_id))
-    if loaded is not None:
-        _install_library_row(store, loaded)
-        row = loaded
-    await _reindex(store, actor, row)
-    return library._view(row, detail=True)
+    if not started:
+        raise ArError(
+            ErrorCode.UNAVAILABLE,
+            "The ingest worker could not be reached, so the file was not read again. "
+            "Try again in a moment.",
+        )
+    # The worker reads it and re-indexes it. The answer is the row as it is now; the
+    # caller reads the document again to see the new reading.
+    return DocumentLibrary(store)._view(row, detail=True)
 
 
 def _drop_vectors(store: Any, actor: Actor, library_row: dict[str, object]) -> None:

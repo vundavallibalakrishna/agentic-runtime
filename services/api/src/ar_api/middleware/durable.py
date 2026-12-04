@@ -1,6 +1,7 @@
 """Bind the product cache to Postgres and flush it after each request."""
 
 import asyncio
+import time
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -9,6 +10,9 @@ from ar_common.logging import get_logger
 
 _log = get_logger(__name__)
 _PROBE_PATHS = frozenset({"/healthz", "/readyz", "/metrics"})
+_TEMPORAL_RETRY_S = 5.0
+# When each store may next ask the workflow engine for a connection.
+_RETRY_AT: dict[int, float] = {}
 
 
 class DurableMiddleware:
@@ -49,10 +53,15 @@ async def _ensure(scope: Scope) -> None:
     from ar_domain.readmodel.model import RepositoryReadModel  # noqa: PLC0415
 
     if isinstance(chat, RepositoryReadModel):
-        if getattr(chat, "_bind_attempted", False):
+        # The workflow engine may come up after the API. Ask again, a few seconds apart,
+        # until it answers: an API with no client hands nothing to the workers.
+        if getattr(chat, "temporal_client", None) is not None:
             return
+        now = time.monotonic()
+        if now < _RETRY_AT.get(id(chat), 0.0):
+            return
+        _RETRY_AT[id(chat)] = now + _TEMPORAL_RETRY_S
         await _attach_temporal(chat, scope["app"].state.settings)
-        chat._bind_attempted = True
         return
     if getattr(chat, "_bind_attempted", False):
         return

@@ -43,6 +43,10 @@ function CollectionRecords(props: {
   );
 }
 
+// Statuses of a document a worker is still indexing.
+const IN_PROGRESS = new Set(["pending", "parsing", "embedding"]);
+const REFRESH_MS = 3000;
+
 export function CollectionScreen({ collectionId }: { collectionId: string }) {
   return <CollectionView key={collectionId} collectionId={collectionId} />;
 }
@@ -73,39 +77,48 @@ function CollectionView({ collectionId }: { collectionId: string }) {
   const [pageUrl, setPageUrl] = useState("");
   const [connectionId, setConnectionId] = useState("");
 
-  const load = useCallback(async () => {
-    readRequest.current?.abort();
-    const request = new AbortController();
-    readRequest.current = request;
-    setLoading(true);
-    setError("");
-    try {
-      const [row, docs, src, jobPage] = await Promise.all([
-        api<Row>(`/api/v1/knowledge/collections/${collectionId}`, { signal: request.signal }),
-        api<{ items: Row[] }>(`/api/v1/knowledge/collections/${collectionId}/documents`, {
-          signal: request.signal,
-        }),
-        api<{ items: Row[] }>(`/api/v1/knowledge/collections/${collectionId}/sources`, {
-          signal: request.signal,
-        }),
-        api<{ items: Row[] }>(`/api/v1/knowledge/collections/${collectionId}/jobs`, {
-          signal: request.signal,
-        }),
-      ]);
-      if (request.signal.aborted) return;
-      setCollection(row);
-      setDocuments(docs.items ?? []);
-      setSources(src.items ?? []);
-      setJobs(jobPage.items ?? []);
-    } catch (caught) {
-      if (!request.signal.aborted) setError(caught instanceof Error ? caught.message : t("error"));
-    } finally {
-      if (readRequest.current === request) {
-        readRequest.current = null;
-        setLoading(false);
+  // `quiet` is the refresh while documents are being indexed: the list stays on screen,
+  // and a refresh that fails is left for the next one.
+  const load = useCallback(
+    async (quiet = false) => {
+      if (quiet && readRequest.current) return;
+      readRequest.current?.abort();
+      const request = new AbortController();
+      readRequest.current = request;
+      if (!quiet) {
+        setLoading(true);
+        setError("");
       }
-    }
-  }, [collectionId, t]);
+      try {
+        const [row, docs, src, jobPage] = await Promise.all([
+          api<Row>(`/api/v1/knowledge/collections/${collectionId}`, { signal: request.signal }),
+          api<{ items: Row[] }>(`/api/v1/knowledge/collections/${collectionId}/documents`, {
+            signal: request.signal,
+          }),
+          api<{ items: Row[] }>(`/api/v1/knowledge/collections/${collectionId}/sources`, {
+            signal: request.signal,
+          }),
+          api<{ items: Row[] }>(`/api/v1/knowledge/collections/${collectionId}/jobs`, {
+            signal: request.signal,
+          }),
+        ]);
+        if (request.signal.aborted) return;
+        setCollection(row);
+        setDocuments(docs.items ?? []);
+        setSources(src.items ?? []);
+        setJobs(jobPage.items ?? []);
+      } catch (caught) {
+        if (!request.signal.aborted && !quiet)
+          setError(caught instanceof Error ? caught.message : t("error"));
+      } finally {
+        if (readRequest.current === request) {
+          readRequest.current = null;
+          if (!quiet) setLoading(false);
+        }
+      }
+    },
+    [collectionId, t],
+  );
 
   useEffect(() => {
     void load();
@@ -114,6 +127,15 @@ function CollectionView({ collectionId }: { collectionId: string }) {
       actionRequest.current?.abort();
     };
   }, [load]);
+
+  // A document is indexed by a worker after it is added. While any is on its way, the
+  // list is read again every few seconds, so its status changes without a reload.
+  const indexing = documents.some((row) => IN_PROGRESS.has(String(row.status)));
+  useEffect(() => {
+    if (!indexing) return;
+    const timer = window.setInterval(() => void load(true), REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [indexing, load]);
 
   const hitPage = usePagedRows(hits, searchedQuery);
 
@@ -434,6 +456,11 @@ function CollectionView({ collectionId }: { collectionId: string }) {
                           {t("chunks", { count: Number(row.chunkCount || 0) })}
                           {row.canRead === false ? ` · ${t("hidden")}` : ""}
                         </p>
+                        {String(row.status) === "failed" && row.error ? (
+                          <p className="mt-0.5 break-words text-xs text-[var(--destructive)]">
+                            {t("documentFailed", { reason: String(row.error) })}
+                          </p>
+                        ) : null}
                       </div>
                       <div className="flex items-center gap-3">
                         <Badge tone={statusTone(String(row.status))}>{String(row.status)}</Badge>

@@ -70,6 +70,40 @@ def finish_job(job: dict[str, object], *, status: str, error: str | None = None)
     job["finished_at"] = utcnow()
 
 
+_FINAL = {"indexed": "succeeded", "unchanged": "succeeded", "failed": "failed"}
+
+
+def close_jobs(store: Any, document: dict[str, object], status: str) -> None:
+    """Finish the open job of an added document once the document is final.
+
+    The job was opened by the request that added the file, and names the workflow that
+    indexes it. A document still on its way (``pending``, ``parsing``, ``embedding``)
+    leaves the job running: whoever makes the document final closes it.
+    """
+    outcome = _FINAL.get(status)
+    if outcome is None:
+        return
+    from ar_domain.durable.intake import ingest_workflow_id  # noqa: PLC0415
+
+    workflow_id = ingest_workflow_id(document.get("id"))
+    error = str(document.get("error") or "") or None
+    for job in list(store.ingestion_jobs.values()):
+        if (
+            isinstance(job, dict)
+            and job.get("temporal_workflow_id") == workflow_id
+            and job.get("status") == "running"
+        ):
+            finish_job(job, status=outcome, error=error if outcome == "failed" else None)
+            keep(store.ingestion_jobs, job["id"], job)
+    store.domain_events.append(
+        {
+            "type": "knowledge.ingestion_completed",
+            "document_id": str(document.get("id")),
+            "status": "failed" if outcome == "failed" else "indexed",
+        }
+    )
+
+
 def sync_source(
     store: Any, source: dict[str, object], *, mode: str, actor_id: object
 ) -> dict[str, object]:
@@ -177,7 +211,7 @@ def acl_sync(store: Any, source: dict[str, object], *, actor_id: object) -> dict
     index = _index_of(store, collection)
     for change in list_acl_changes({**source, "store": store}):
         external_id = str(change.get("external_id") or "")
-        document = _by_external(store, source["id"], external_id)
+        document = by_external(store, source["id"], external_id)
         if document is None:
             continue
         principals, unmapped = map_item_acl({"acl": change.get("acl")}, store)
@@ -285,7 +319,7 @@ async def _upsert_item(
     actor_id: object,
 ) -> None:
     external_id = str(item.get("external_id") or "")
-    existing = _by_external(store, source["id"], external_id)
+    existing = by_external(store, source["id"], external_id)
     # A source may ask its site only whether a document it already holds has changed.
     item["known"] = existing is not None and existing.get("status") == "indexed"
     try:
@@ -414,12 +448,12 @@ def _collection_default(store: Any, source: dict[str, object]) -> list[str]:
 def _delete_external(
     store: Any, source: dict[str, object], external_id: str, *, actor_id: object
 ) -> None:
-    document = _by_external(store, source["id"], external_id)
+    document = by_external(store, source["id"], external_id)
     if document is not None and document.get("status") != "deleted":
         delete_document(store, document, actor_id=actor_id)
 
 
-def _by_external(store: Any, source_id: object, external_id: str) -> dict[str, object] | None:
+def by_external(store: Any, source_id: object, external_id: str) -> dict[str, object] | None:
     for row in store.knowledge_documents.values():
         if row.get("source_id") == source_id and str(row.get("external_id")) == external_id:
             return row  # type: ignore[no-any-return]

@@ -10,8 +10,11 @@ import hashlib
 import uuid
 from typing import TYPE_CHECKING
 
+from sqlalchemy.exc import IntegrityError
+
 from ar_common.errors import (
     ArError,
+    ConflictError,
     ErrorCode,
     NotFoundError,
     PayloadTooLargeError,
@@ -100,28 +103,25 @@ async def ingest_bytes(
         view = library._view(existing)
         view["deduped"] = True
         return view
-    client = getattr(store, "temporal_client", None)
-    # A connected worker parses. A process with no database still parses here,
-    # with the fallback reader when Docling is not installed.
-    if (
-        client is not None
-        and getattr(store, "durable_engine", None) is not None
-        and hasattr(client, "start_workflow")
-        and not getattr(store, "_ingest_worker", False)
-    ):
-        return await _parse_on_worker(
-            store,
-            actor,
-            client,
-            data=data,
-            filename=filename,
-            media_type=media_type,
-            source=source,
+    from ar_domain.durable.intake import client_of, reads_here  # noqa: PLC0415
+
+    if reads_here(store):
+        # The ingest worker itself, or a store with no database: the file is read here.
+        return library.ingest(
+            actor, data=data, filename=filename, media_type=media_type, source=source
         )
-    return library.ingest(actor, data=data, filename=filename, media_type=media_type, source=source)
+    client = client_of(store)
+    held = library._held(actor.tenant_id, digest)
+    if held is not None:
+        # The same bytes are already here and not read yet: being read now, or a reading
+        # that failed. It is the same document either way, and it is read (again).
+        return await _read_again(store, client, actor, held, data=data, media_type=media_type)
+    return await _accept(
+        store, actor, client, data=data, filename=filename, media_type=media_type, source=source
+    )
 
 
-async def _parse_on_worker(
+async def _accept(
     store: Any,
     actor: Actor,
     client: Any,
@@ -131,9 +131,14 @@ async def _parse_on_worker(
     media_type: str,
     source: str,
 ) -> dict[str, object]:
-    """Store the bytes and let the ingest worker parse them. The API does not."""
+    """Store the bytes and the row, and ask the ingest worker to read them.
+
+    The answer is the row as it stands, ``parsing``. Nothing here waits for the worker: a
+    long file takes minutes, and a request held that long is cut off by a proxy in front.
+    When the ask does not get through, the row is still saved and the sweep asks again.
+    """
     from ar_domain.durable.flush import flush_store  # noqa: PLC0415
-    from ar_domain.durable.waiting import request_wait_seconds, worker_result  # noqa: PLC0415
+    from ar_domain.durable.intake import start_library_read  # noqa: PLC0415
 
     library = DocumentLibrary(store)
     staged = library.ingest(
@@ -144,33 +149,61 @@ async def _parse_on_worker(
         source=source,
         defer_parse=True,
     )
-    await flush_store(store)
-    document_id = str(staged.get("id") or "")
     try:
-        handle = await client.start_workflow(
-            "LibraryParseWorkflow",
-            {"document_id": document_id, "tenant_id": str(actor.tenant_id)},
-            id=f"library-parse-{document_id}",
-            task_queue="ar-ingest",
+        await flush_store(store)
+    except IntegrityError as exc:
+        # Another request stored the same bytes in the same instant and was first. This
+        # one stored nothing. Sent again, it gets the document the first one made.
+        raise ConflictError(
+            "The same file is being stored by another request. Send it again in a moment."
+        ) from exc
+    await start_library_read(
+        client, tenant_id=actor.tenant_id, document_id=staged.get("id"), filename=filename
+    )
+    return staged
+
+
+async def _read_again(
+    store: Any,
+    client: Any,
+    actor: Actor,
+    row: dict[str, object],
+    *,
+    data: bytes,
+    media_type: str,
+) -> dict[str, object]:
+    """Answer a re-send with the document that already holds these bytes."""
+    from ar_domain.durable.flush import flush_store  # noqa: PLC0415
+    from ar_domain.durable.intake import start_library_read  # noqa: PLC0415
+
+    changed = False
+    if not row.get("object_key"):
+        row["object_key"] = store_original(
+            store,
+            tenant_id=actor.tenant_id,
+            document_id=_as_uuid(row.get("id")) or new_id(),
+            data=data,
+            media_type=str(row.get("media_type") or media_type),
         )
-    except Exception as exc:
-        message = "The ingest worker is not running, so this file was not read."
-        if filename.lower().endswith(".msg"):
-            message = (
-                "Outlook .msg files are read by the ingest worker, and that worker is not running."
-            )
-        raise ArError(ErrorCode.UNAVAILABLE, message) from exc
-    finished, answer = await worker_result(handle, request_wait_seconds())
-    if not finished:
-        # The worker is still reading. The row says so, and the worker finishes it.
-        return staged
-    if isinstance(answer, dict) and answer.get("status") == "failed":
-        raise ArError(ErrorCode(str(answer.get("code"))), str(answer.get("message") or ""))
-    loaded = await _load_library_id(store, actor.tenant_id, document_id)
-    if loaded is None:
-        return staged
-    _install_library_row(store, loaded)
-    return library._view(loaded)
+        changed = True
+    if row.get("status") != "parsing":
+        row["status"] = "parsing"
+        row["error_code"] = None
+        row["error_message"] = None
+        row["updated_at"] = utcnow()
+        changed = True
+    if changed:
+        store.library_documents[row["id"]] = row
+        await flush_store(store)
+    await start_library_read(
+        client,
+        tenant_id=actor.tenant_id,
+        document_id=row.get("id"),
+        filename=str(row.get("filename") or ""),
+    )
+    view = DocumentLibrary(store)._view(row)
+    view["deduped"] = True
+    return view
 
 
 async def _load_library_id(
@@ -415,18 +448,35 @@ class DocumentLibrary:
         rows.sort(key=lambda item: _iso(item.get("created_at")), reverse=True)
         return rows
 
-    def finish_parse(self, actor: Actor, document_id: uuid.UUID) -> dict[str, object]:
-        """Fill a staged row from the layout parser. The original bytes are already stored."""
+    def staged_bytes(self, actor: Actor, document_id: uuid.UUID) -> tuple[bytes, str, str]:
+        """The stored bytes of a staged row, with the name and type to read them by."""
         row = self._own(actor, document_id)
         data = read_original(self.store, str(row.get("object_key") or ""))
         if data is None:
             raise NotFoundError()
+        return data, str(row.get("filename") or "upload"), str(row.get("media_type") or "")
+
+    def finish_parse(
+        self,
+        actor: Actor,
+        document_id: uuid.UUID,
+        *,
+        reading: Extracted | ExtractError | None = None,
+    ) -> dict[str, object]:
+        """Fill a staged row from the layout parser. The original bytes are already stored.
+
+        ``reading`` is the parser's answer when the file was read somewhere else (the
+        ingest worker reads in a child process): the reading, or why there is none.
+        """
+        row = self._own(actor, document_id)
         try:
-            extracted = parse_layout(
-                data,
-                filename=str(row.get("filename") or "upload"),
-                media_type=str(row.get("media_type") or ""),
-            )
+            if isinstance(reading, ExtractError):
+                raise reading
+            if reading is not None:
+                extracted = reading
+            else:
+                data, filename, media_type = self.staged_bytes(actor, document_id)
+                extracted = parse_layout(data, filename=filename, media_type=media_type)
         except ExtractError as exc:
             row["status"] = "failed"
             row["error_code"] = exc.code
@@ -1305,6 +1355,17 @@ class DocumentLibrary:
                 return row
         return None
 
+    def _held(self, tenant_id: uuid.UUID, digest: str) -> dict[str, object] | None:
+        """The document with these bytes, whatever its state. ``_by_hash`` is the read one."""
+        for row in self.store.library_documents.values():
+            if (
+                isinstance(row, dict)
+                and row.get("tenant_id") == tenant_id
+                and row.get("content_hash") == digest
+            ):
+                return row
+        return None
+
     def _ensure(self) -> None:
         for name in (
             "library_documents",
@@ -1346,6 +1407,9 @@ class DocumentLibrary:
             "object_key": row.get("object_key") or "",
             "size_bytes": row.get("size_bytes"),
             "status": row.get("status"),
+            # Why a document is ``failed``, for whoever sent it. Empty otherwise.
+            "error_code": row.get("error_code") or "",
+            "error_message": row.get("error_message") or "",
             "page_count": row.get("page_count"),
             "created_at": _iso(row.get("created_at")),
             "deduped": False,
