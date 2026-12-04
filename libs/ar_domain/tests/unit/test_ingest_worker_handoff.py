@@ -165,7 +165,8 @@ async def test_a_slow_worker_is_not_raced_on_a_large_file(
     # A small file is still read here when the worker does not answer in time.
     assert await ingest_or_enqueue(store, small_id, small) == "indexed"
     assert store.parsed_here == [small_id]  # type: ignore[attr-defined]
-    assert waits[0] > waits[1]
+    # Neither request is held longer than the setting allows.
+    assert waits == [get_settings().ingest_request_wait_s] * 2
 
 
 def test_the_stored_file_is_what_the_worker_reads() -> None:

@@ -64,7 +64,11 @@ async def execute_chat_turn(payload: dict[str, Any]) -> dict[str, str]:
         else payload.get("names")
     )
     names = [str(item) for item in raw_names] if isinstance(raw_names, list) else []
+    from ar_domain.files.attachments import await_attached_reading  # noqa: PLC0415
+
     async with heartbeating():
+        # An upload answers before a long file is read: wait here for the reading.
+        await await_attached_reading(store, run_id)
         await store.generate(run_id, text, names)
     await flush_store(store)
     runs = getattr(store, "runs", None)

@@ -20,6 +20,7 @@ CATALOGUE_ENV: frozenset[str] = frozenset(
         "AR_APPROVAL_WAIT_S",
         "AR_ASGI_SERVER",
         "AR_AUTH_MODE",
+        "AR_ATTACHMENT_READ_WAIT_S",
         "AR_AUDIT_ARCHIVE_BUCKET",
         "AR_BINDER_MAX_ITEMS",
         "AR_BILLING_CURRENCY",
@@ -133,6 +134,7 @@ CATALOGUE_ENV: frozenset[str] = frozenset(
         "AR_INGEST_ACTIVITY_CONCURRENCY",
         "AR_INGEST_INLINE_MAX_BYTES",
         "AR_INGEST_MAX_BYTES",
+        "AR_INGEST_REQUEST_WAIT_S",
         "AR_INGEST_SYNC_CONCURRENCY",
         "AR_INJECTION_CLASSIFIER_TIMEOUT_MS",
         "AR_INPUT_WAIT_TIMEOUT_S",
@@ -508,6 +510,13 @@ class BaseServiceSettings(BaseSettings):
     document_listed_item_cap: int = Field(default=40, ge=1)
     ingest_max_bytes: int = Field(default=209_715_200, ge=1)
     ingest_inline_max_bytes: int = Field(default=256 * 1024, ge=1)
+    # How long an upload, a re-read or an add to a knowledge base waits for the ingest
+    # worker before it answers with the document as it stands. Short on purpose: a
+    # request held for minutes is cut off by a proxy in front; the caller asks again.
+    ingest_request_wait_s: float = Field(default=10, ge=0, le=600)
+    # How long a chat turn waits, on the worker, for a file attached to it that is still
+    # being read. After that the turn says the file is not read yet.
+    attachment_read_wait_s: float = Field(default=300, ge=0, le=900)
     knowledge_fetch_max_bytes: int = Field(default=2_000_000, ge=1)
     # The most results one search may return, whatever the caller or the model's window
     # asks: the operator's ceiling on what a search costs.

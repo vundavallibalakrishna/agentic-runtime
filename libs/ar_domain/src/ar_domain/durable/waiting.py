@@ -8,8 +8,16 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from typing import Any
 
-# How long a request waits for the worker before it answers with the row as it stands.
-WORKER_WAIT_S = 120
+
+def request_wait_seconds() -> float:
+    """How long a request waits for the worker before it answers with the row as it stands.
+
+    ``AR_INGEST_REQUEST_WAIT_S``. The worker carries on after the wait; the caller reads
+    the document again to see it finished.
+    """
+    from ar_common.settings import get_settings  # noqa: PLC0415
+
+    return float(get_settings().ingest_request_wait_s)
 
 
 async def worker_result(handle: Any, seconds: float) -> tuple[bool, object]:

@@ -31,6 +31,7 @@ Default = value when unset (dev-oriented); `(required)` = startup fails without 
 | `AR_APPROVAL_NOTIFY_EMAIL` | empty | Extra mailbox that receives approval mail, in addition to the approvers named by the policy. Empty sends only to those approvers | [spec 09](../03-specs/09-policy-approvals.md) |
 | `AR_APPROVAL_WAIT_S` | `86400` | How long a run waits for an approval or a person's answer before the workflow expires the wait | [spec 07](../03-specs/07-agent-runtime.md), [spec 09](../03-specs/09-policy-approvals.md) |
 | `AR_ASGI_SERVER` | `uvicorn` | `uvicorn` or `granian` for api/channels/gateways | [stack](../stack.md) |
+| `AR_ATTACHMENT_READ_WAIT_S` | `300` | How long a chat turn waits, on the worker, for an attached file the ingest worker is still reading. After that the turn tells the model the file is not read yet | [spec 13](../03-specs/13-files-artifacts.md) |
 | `AR_AUDIT_ARCHIVE_BUCKET` | `ar-audit-archive` | Object Lock bucket for audit archives | [spec 17](../03-specs/17-audit-usage-metering.md) |
 | `AR_AUTH_MODE` | empty (`password` in dev and ci, `oidc` otherwise) | `password` or `oidc`. Password is not the Helm default | [ADR-0031](../02-architecture/adr/ADR-0031-oidc-production-identity.md) |
 | `AR_BILLING_CURRENCY` | `INR` | Currency of platform model prices and the default `tenants.billing_currency` | [spec 17](../03-specs/17-audit-usage-metering.md) |
@@ -155,6 +156,7 @@ Default = value when unset (dev-oriented); `(required)` = startup fails without 
 | `AR_INGEST_ACTIVITY_CONCURRENCY` | `32` | Per worker | [spec 10](../03-specs/10-knowledge.md) |
 | `AR_INGEST_INLINE_MAX_BYTES` | `262144` | The largest file sent to a connected ingest worker with the request. A larger upload is read by the worker from the file store. With a worker connected the API parses only a larger file that is in no file store | [document tasks](../09-plan/document-tasks.md) |
 | `AR_INGEST_MAX_BYTES` | `209715200` | Maximum size of a single ingested document | [spec 10](../03-specs/10-knowledge.md) |
+| `AR_INGEST_REQUEST_WAIT_S` | `10` | How long an upload, a re-read or an add to a knowledge base waits for the ingest worker before it answers with the document as it stands (`parsing` or `pending`). The worker carries on; the caller reads the document again. Keep it well under the timeout of any proxy in front | [spec 13](../03-specs/13-files-artifacts.md) |
 | `AR_INGEST_SYNC_CONCURRENCY` | `16` | Child workflows per sync | [spec 10](../03-specs/10-knowledge.md) |
 | `AR_INJECTION_CLASSIFIER_TIMEOUT_MS` | `1000` | Timeout for the tool-result injection classifier (fail-open with flag) | [spec 08](../03-specs/08-tool-registry-mcp.md) |
 | `AR_INPUT_WAIT_TIMEOUT_S` | `1800` | Elicitation wait | [spec 07](../03-specs/07-agent-runtime.md) |

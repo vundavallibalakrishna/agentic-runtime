@@ -133,7 +133,7 @@ async def _parse_on_worker(
 ) -> dict[str, object]:
     """Store the bytes and let the ingest worker parse them. The API does not."""
     from ar_domain.durable.flush import flush_store  # noqa: PLC0415
-    from ar_domain.durable.waiting import WORKER_WAIT_S, worker_result  # noqa: PLC0415
+    from ar_domain.durable.waiting import request_wait_seconds, worker_result  # noqa: PLC0415
 
     library = DocumentLibrary(store)
     staged = library.ingest(
@@ -160,7 +160,7 @@ async def _parse_on_worker(
                 "Outlook .msg files are read by the ingest worker, and that worker is not running."
             )
         raise ArError(ErrorCode.UNAVAILABLE, message) from exc
-    finished, answer = await worker_result(handle, WORKER_WAIT_S)
+    finished, answer = await worker_result(handle, request_wait_seconds())
     if not finished:
         # The worker is still reading. The row says so, and the worker finishes it.
         return staged

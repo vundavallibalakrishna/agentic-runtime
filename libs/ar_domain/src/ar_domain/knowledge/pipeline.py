@@ -214,7 +214,7 @@ async def ingest_or_enqueue(store: Any, document_id: uuid.UUID, raw: bytes) -> s
         return await ingest_document_async(store, document_id, raw)
     from ar_domain.durable.flush import flush_store  # noqa: PLC0415
     from ar_domain.durable.hydrate import reload_document  # noqa: PLC0415
-    from ar_domain.durable.waiting import WORKER_WAIT_S, worker_result  # noqa: PLC0415
+    from ar_domain.durable.waiting import request_wait_seconds, worker_result  # noqa: PLC0415
 
     await flush_store(store)
     digest = hashlib.sha256(raw).hexdigest()[:16]
@@ -225,7 +225,10 @@ async def ingest_or_enqueue(store: Any, document_id: uuid.UUID, raw: bytes) -> s
         task_queue="ar-ingest",
     )
     try:
-        finished, _answer = await worker_result(handle, WORKER_WAIT_S if large else 20)
+        # A small file is read here when the worker does not answer, so it gets no
+        # longer than the request may wait, and never more than 20 seconds.
+        wait = request_wait_seconds()
+        finished, _answer = await worker_result(handle, wait if large else min(wait, 20))
     except Exception:  # the worker wrote the reason on the document
         await reload_document(store, document_id)
         raise_embedding_error(store.knowledge_documents.get(document_id))

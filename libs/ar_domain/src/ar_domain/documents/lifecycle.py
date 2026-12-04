@@ -230,7 +230,7 @@ async def reprocess_document(
         _load_library_id,
     )
     from ar_domain.durable.flush import flush_store  # noqa: PLC0415
-    from ar_domain.durable.waiting import WORKER_WAIT_S, worker_result  # noqa: PLC0415
+    from ar_domain.durable.waiting import request_wait_seconds, worker_result  # noqa: PLC0415
 
     row = _owned(store, actor, document_id)
     client = getattr(store, "temporal_client", None)
@@ -257,7 +257,7 @@ async def reprocess_document(
         task_queue="ar-ingest",
     )
     library = DocumentLibrary(store)
-    finished, answer = await worker_result(handle, WORKER_WAIT_S)
+    finished, answer = await worker_result(handle, request_wait_seconds())
     if not finished:
         # The worker is still reading. It finishes on its own; the row is as it was.
         return library._view(row, detail=True)

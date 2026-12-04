@@ -12,9 +12,18 @@ curl -s {{BASE_URL}}/api/v1/files:upload \
 
 Form fields: `upload` (the file), `mime_type`, `expires_after_seconds`,
 `replaces_file_id`. These four are snake_case; JSON bodies are camelCase. The reply:
-`id`, `name`, `mimeType`, `sizeBytes`, `status`, and `documentId` once the file has been
-read into the library. `415` means the type is not accepted and `413` that it is too
+`id`, `name`, `mimeType`, `sizeBytes`, `status`, and `documentId`, the file's document in
+the library. `415` means the type is not accepted and `413` that it is too
 large; `GET /api/v1/files:limits` says what is.
+
+The upload answers within seconds, whether or not the file has been read yet. Reading a
+long or scanned file takes minutes and carries on after the answer. `status` is about the
+stored file (`ready` once it is saved and scanned). To know when the text is there, ask
+`GET /api/v1/library-documents/{documentId}` until its `status` is `ready` (`parsing`
+means still being read, `failed` comes with the reason). You do not have to wait before
+adding the file to a knowledge base (the collection reads the file itself, and its
+document has its own status, below) or before attaching it to a question (the turn waits
+for the reading). Sending the same bytes again answers at once with the same document.
 
 Needs `chat:use`.
 
