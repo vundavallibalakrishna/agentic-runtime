@@ -138,6 +138,24 @@ def import_bundle(  # noqa: PLR0912, PLR0915
                 }
             )
             continue
+        problems = (
+            life.publish_problems(actor, key, normalised)
+            if _is_template(resource.get("metadata"))
+            else []
+        )
+        if problems:
+            # A template is installed published. One that could not be is refused before
+            # anything is saved, with the reason (for example a model the workspace has
+            # not set up yet).
+            results.append(
+                {
+                    "kind": kind,
+                    "key": key,
+                    "action": "error",
+                    "errors": [{"msg": msg, "type": "unknown_reference"} for msg in problems],
+                }
+            )
+            continue
         incoming = resource_hash({"spec": normalised})
         existing = _find(store, actor.tenant_id, key)
         action = classify(
@@ -153,20 +171,41 @@ def import_bundle(  # noqa: PLR0912, PLR0915
                 resource.get("metadata") if isinstance(resource.get("metadata"), dict) else {}
             )
             name = str(metadata.get("name") or key) if isinstance(metadata, dict) else key
-            created = life.create(actor, slug=key, name=name, definition=normalised)
+            description = (
+                str(metadata.get("description") or "") if isinstance(metadata, dict) else ""
+            )
+            created = life.create(
+                actor, slug=key, name=name, description=description, definition=normalised
+            )
             result["id"] = created.get("id")
             stored = _find(store, actor.tenant_id, key)
+            if stored is not None and _is_template(metadata):
+                _offer_as_template(life, actor, stored)
             if stored is not None:
                 stored["dirty"] = False
         elif not dry_run and action == "new_version" and existing is not None:
             if not can_edit(existing, actor):
                 raise ArError(ErrorCode.FORBIDDEN, "you cannot update this agent")
             saved = life.save_draft(actor, cast("uuid.UUID", existing["id"]), normalised)
+            if existing.get("is_template"):
+                # What people copy is the published version: a new release of a template
+                # is published, so the next copy has it.
+                life.publish(actor, cast("uuid.UUID", existing["id"]), change_note="Pack upgrade")
             existing["dirty"] = False
             result["id"] = str(existing["id"])
             result["version_id"] = saved.get("id")
         elif existing is not None:
             result["id"] = str(existing["id"])
+            metadata = resource.get("metadata")
+            if (
+                not dry_run
+                and _is_template(metadata)
+                and not existing.get("is_template")
+                and not existing.get("dirty")
+            ):
+                # Installed before as an ordinary agent, or an earlier install stopped
+                # before it was offered: offer it now, as the pack asks.
+                _offer_as_template(life, actor, existing)
         results.append(result)
     if not dry_run:
         store.audit_log.append(
@@ -343,3 +382,19 @@ def _import_routine(  # noqa: PLR0911
 
 def bundle_yaml(document: dict[str, JsonValue]) -> str:
     return str(yaml.safe_dump(document, sort_keys=True, allow_unicode=True))
+
+
+def _is_template(metadata: object) -> bool:
+    """Whether a resource asks to be installed as a template (``metadata.template``)."""
+    return isinstance(metadata, dict) and metadata.get("template") is True
+
+
+def _offer_as_template(life: Any, actor: Any, agent: dict[str, object]) -> None:
+    """Publish an installed agent and offer it to the workspace as a template.
+
+    A pack's agent otherwise arrives as its installer's private draft. A template is
+    meant for everyone to copy, and what is copied is the published version.
+    """
+    agent_id = cast("uuid.UUID", agent["id"])
+    life.publish(actor, agent_id, change_note="Installed as a template")
+    life.update(actor, agent_id, if_match=None, fields={"is_template": True})

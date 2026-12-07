@@ -393,6 +393,7 @@ CREATE TABLE agents (
   disabled_at          timestamptz,                   -- kill switch
   disabled_reason      text,
   risk_tier            text NOT NULL DEFAULT 'low' CHECK (risk_tier IN ('low','medium','high')),
+  is_template          boolean NOT NULL DEFAULT false,  -- copied by people, never run (spec 05 §3a)
   draft_version_id     uuid,
   published_version_id uuid,
   created_at           timestamptz NOT NULL DEFAULT now(),

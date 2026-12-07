@@ -300,7 +300,7 @@ def _by_slug(store: Any, tenant_id: object, slug: str) -> dict[str, object] | No
 
 
 def _visible(store: Any, agent: dict[str, object], user_id: uuid.UUID, kind: str) -> bool:
-    if not _channel_open(store, agent, kind):
+    if not _channel_open(store, agent, kind) or agent.get("is_template"):
         return False
     view = AgentView(
         tenant_id=str(agent.get("tenant_id")),

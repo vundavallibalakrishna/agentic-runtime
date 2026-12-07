@@ -38,6 +38,7 @@ def _view(agent: dict[str, object]) -> AgentView:
         visibility=str(agent["visibility"]),
         status=str(agent["status"]),
         disabled=bool(agent.get("disabled")),
+        is_template=bool(agent.get("is_template")),
     )
 
 

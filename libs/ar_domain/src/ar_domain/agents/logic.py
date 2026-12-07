@@ -30,6 +30,7 @@ class AgentView:
     visibility: str
     status: str
     disabled: bool
+    is_template: bool = False
 
 
 def definition_hash(definition: dict[str, object]) -> str:
@@ -58,8 +59,13 @@ def can_see_agent(
 
 
 def can_start_run(agent: AgentView, *, can_see: bool) -> bool:
-    """Published, visible, enabled agents can start runs."""
-    return can_see and agent.status == "published" and not agent.disabled
+    """Published, visible, enabled agents can start runs. A template is copied, not run."""
+    return can_see and agent.status == "published" and not agent.disabled and not agent.is_template
+
+
+def is_template(agent: object) -> bool:
+    """Whether an agent row is a template: an agent people copy, never run."""
+    return isinstance(agent, dict) and bool(agent.get("is_template"))
 
 
 def assistant_definition() -> dict[str, object]:

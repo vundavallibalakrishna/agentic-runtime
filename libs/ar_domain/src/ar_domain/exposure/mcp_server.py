@@ -33,6 +33,8 @@ def listed_agents(store: Any, key: dict[str, Any]) -> list[dict[str, Any]]:
                 continue
             if agent.get("disabled") or agent.get("published_version_id") is None:
                 continue
+            if agent.get("is_template"):
+                continue
             found.append(agent)
         found.sort(key=lambda item: str(item.get("slug") or ""))
         return found

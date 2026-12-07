@@ -22,6 +22,7 @@ def _get_kwargs(
     status: None | str | Unset = UNSET,
     visibility: None | str | Unset = UNSET,
     owner: None | str | Unset = UNSET,
+    template: bool | None | Unset = UNSET,
 ) -> dict[str, Any]:
 
     params: dict[str, Any] = {}
@@ -53,6 +54,13 @@ def _get_kwargs(
     else:
         json_owner = owner
     params["owner"] = json_owner
+
+    json_template: bool | None | Unset
+    if isinstance(template, Unset):
+        json_template = UNSET
+    else:
+        json_template = template
+    params["template"] = json_template
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -104,6 +112,7 @@ def sync_detailed(
     status: None | str | Unset = UNSET,
     visibility: None | str | Unset = UNSET,
     owner: None | str | Unset = UNSET,
+    template: bool | None | Unset = UNSET,
 ) -> Response[HTTPValidationError | ListAgentsApiV1AgentsGetResponseListAgentsApiV1AgentsGet]:
     """List Agents
 
@@ -112,6 +121,7 @@ def sync_detailed(
         status (None | str | Unset):
         visibility (None | str | Unset):
         owner (None | str | Unset):
+        template (bool | None | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -126,6 +136,7 @@ def sync_detailed(
         status=status,
         visibility=visibility,
         owner=owner,
+        template=template,
     )
 
     response = client.get_httpx_client().request(
@@ -142,6 +153,7 @@ def sync(
     status: None | str | Unset = UNSET,
     visibility: None | str | Unset = UNSET,
     owner: None | str | Unset = UNSET,
+    template: bool | None | Unset = UNSET,
 ) -> HTTPValidationError | ListAgentsApiV1AgentsGetResponseListAgentsApiV1AgentsGet | None:
     """List Agents
 
@@ -150,6 +162,7 @@ def sync(
         status (None | str | Unset):
         visibility (None | str | Unset):
         owner (None | str | Unset):
+        template (bool | None | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -165,6 +178,7 @@ def sync(
         status=status,
         visibility=visibility,
         owner=owner,
+        template=template,
     ).parsed
 
 
@@ -175,6 +189,7 @@ async def asyncio_detailed(
     status: None | str | Unset = UNSET,
     visibility: None | str | Unset = UNSET,
     owner: None | str | Unset = UNSET,
+    template: bool | None | Unset = UNSET,
 ) -> Response[HTTPValidationError | ListAgentsApiV1AgentsGetResponseListAgentsApiV1AgentsGet]:
     """List Agents
 
@@ -183,6 +198,7 @@ async def asyncio_detailed(
         status (None | str | Unset):
         visibility (None | str | Unset):
         owner (None | str | Unset):
+        template (bool | None | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -197,6 +213,7 @@ async def asyncio_detailed(
         status=status,
         visibility=visibility,
         owner=owner,
+        template=template,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -211,6 +228,7 @@ async def asyncio(
     status: None | str | Unset = UNSET,
     visibility: None | str | Unset = UNSET,
     owner: None | str | Unset = UNSET,
+    template: bool | None | Unset = UNSET,
 ) -> HTTPValidationError | ListAgentsApiV1AgentsGetResponseListAgentsApiV1AgentsGet | None:
     """List Agents
 
@@ -219,6 +237,7 @@ async def asyncio(
         status (None | str | Unset):
         visibility (None | str | Unset):
         owner (None | str | Unset):
+        template (bool | None | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -235,5 +254,6 @@ async def asyncio(
             status=status,
             visibility=visibility,
             owner=owner,
+            template=template,
         )
     ).parsed

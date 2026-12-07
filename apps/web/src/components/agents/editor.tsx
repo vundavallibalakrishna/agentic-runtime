@@ -66,9 +66,16 @@ export function AgentEditor() {
     setError("");
     try {
       const body = await api<AgentDetail>(`/api/v1/agents/${agentId}`);
-      void api<{ items?: { id: string; slug: string; name: string }[] }>("/api/v1/agents")
+      // A template is never run, so another agent cannot call it.
+      void api<{ items?: { id: string; slug: string; name: string; isTemplate?: boolean }[] }>(
+        "/api/v1/agents?template=false",
+      )
         .then((agentPage) =>
-          setPeers((agentPage.items ?? []).filter((item) => item.id !== agentId && item.slug)),
+          setPeers(
+            (agentPage.items ?? []).filter(
+              (item) => item.id !== agentId && item.slug && item.isTemplate !== true,
+            ),
+          ),
         )
         .catch(() => setPeers([]));
       const source = body.draft?.definition ?? body.published?.definition ?? {};
@@ -404,6 +411,29 @@ export function AgentEditor() {
     }
   }
 
+  async function setTemplate(on: boolean) {
+    if (!agent) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const updated = await api<Partial<AgentDetail> | null>(`/api/v1/agents/${agentId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ isTemplate: on }),
+      });
+      const isTemplate = typeof updated?.isTemplate === "boolean" ? updated.isTemplate : on;
+      const nextVisibility =
+        updated?.visibility ?? (isTemplate ? "tenant" : (agent.visibility ?? visibility));
+      setAgent({ ...agent, isTemplate, visibility: nextVisibility });
+      setVisibility(nextVisibility);
+      setNotice(isTemplate ? t("templateOn") : t("templateOff"));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t("error"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function exportBundle() {
     setBusy(true);
     setError("");
@@ -457,9 +487,12 @@ export function AgentEditor() {
                       : t("draftStatus")}
               </Badge>
             ) : null}
-            <TenantLink className="text-sm underline" href={`/chat?agent=${agent?.slug ?? ""}`}>
-              {t("useInChat")}
-            </TenantLink>
+            {agent?.isTemplate ? <Badge tone="info">{t("templateBadge")}</Badge> : null}
+            {agent?.isTemplate ? null : (
+              <TenantLink className="text-sm underline" href={`/chat?agent=${agent?.slug ?? ""}`}>
+                {t("useInChat")}
+              </TenantLink>
+            )}
             <TenantLink className="text-sm underline" href={`/agents/${agentId}/evals`}>
               {t("evals")}
             </TenantLink>
@@ -512,6 +545,7 @@ export function AgentEditor() {
                     <select
                       aria-describedby="agent-visibility-help"
                       className="mt-1 w-full max-w-xs rounded-md border border-[var(--border)] bg-[var(--card)] px-2 py-2 text-sm"
+                      disabled={agent.isTemplate === true}
                       id="agent-visibility"
                       onChange={(event) => setVisibility(event.target.value)}
                       value={visibility}
@@ -526,7 +560,7 @@ export function AgentEditor() {
                       className="mt-1 max-w-xl text-xs text-[var(--muted-foreground)]"
                       id="agent-visibility-help"
                     >
-                      {t("visibilityHelp")}
+                      {agent.isTemplate ? t("templateVisibility") : t("visibilityHelp")}
                     </p>
                     <label className="mt-4 block text-sm font-medium" htmlFor="editor-model">
                       {t("modelAlias")}
@@ -1327,6 +1361,27 @@ export function AgentEditor() {
                       </section>
                     ) : null}
                   </section>
+                  {agent.status === "published" || agent.isTemplate ? (
+                    <section className="detail-panel">
+                      <h2 className="text-sm font-medium">{t("templateBadge")}</h2>
+                      <label className="mt-2 flex items-start gap-2 text-sm">
+                        <input
+                          aria-describedby="agent-template-help"
+                          checked={agent.isTemplate === true}
+                          className="mt-1"
+                          onChange={(event) => void setTemplate(event.target.checked)}
+                          type="checkbox"
+                        />
+                        <span>{t("offerTemplate")}</span>
+                      </label>
+                      <p
+                        className="mt-1 text-xs text-[var(--muted-foreground)]"
+                        id="agent-template-help"
+                      >
+                        {t("offerTemplateHelp")}
+                      </p>
+                    </section>
+                  ) : null}
                   <section className="detail-panel">
                     <h2 className="text-sm font-medium">{t("versions")}</h2>
                     <ul className="mt-2 space-y-2">
@@ -1348,24 +1403,26 @@ export function AgentEditor() {
                       ))}
                     </ul>
                   </section>
-                  <section className="detail-panel">
-                    <h2 className="text-sm font-medium">{t("testChat")}</h2>
-                    <textarea
-                      aria-label={t("testMessage")}
-                      className="mt-2 min-h-20 w-full rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 text-sm"
-                      onChange={(event) => setChatText(event.target.value)}
-                      value={chatText}
-                    />
-                    <Button
-                      className="mt-2"
-                      disabled={busy || !!yamlError || !chatText.trim()}
-                      onClick={() => void testChat()}
-                      type="button"
-                    >
-                      {t("sendTest")}
-                    </Button>
-                    {chatReply ? <p className="mt-3 text-sm">{chatReply}</p> : null}
-                  </section>
+                  {agent.isTemplate ? null : (
+                    <section className="detail-panel">
+                      <h2 className="text-sm font-medium">{t("testChat")}</h2>
+                      <textarea
+                        aria-label={t("testMessage")}
+                        className="mt-2 min-h-20 w-full rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 text-sm"
+                        onChange={(event) => setChatText(event.target.value)}
+                        value={chatText}
+                      />
+                      <Button
+                        className="mt-2"
+                        disabled={busy || !!yamlError || !chatText.trim()}
+                        onClick={() => void testChat()}
+                        type="button"
+                      >
+                        {t("sendTest")}
+                      </Button>
+                      {chatReply ? <p className="mt-3 text-sm">{chatReply}</p> : null}
+                    </section>
+                  )}
                 </div>
               </div>
               <section className="mt-4 flex flex-wrap gap-2">

@@ -24,6 +24,9 @@ import { loadSession } from "@/lib/session";
 import { useTenantRouter } from "@/lib/use-tenant-router";
 
 import type { AgentSummary } from "./types";
+import { UseTemplateButton } from "./use-template";
+
+type View = "agents" | "templates";
 
 export function AgentCatalogue() {
   const t = useTranslations("agents");
@@ -32,6 +35,8 @@ export function AgentCatalogue() {
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
+  const [view, setView] = useState<View>("agents");
+  const templates = view === "templates";
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [canCreate, setCanCreate] = useState(false);
@@ -46,10 +51,11 @@ export function AgentCatalogue() {
     if (query.trim()) {
       params.set("q", query.trim());
     }
-    if (status) {
+    if (status && !templates) {
       params.set("status", status);
     }
-    const suffix = params.size ? `?${params.toString()}` : "";
+    params.set("template", templates ? "true" : "false");
+    const suffix = `?${params.toString()}`;
     try {
       const [page, session] = await Promise.all([
         api<{ items: AgentSummary[] }>(`/api/v1/agents${suffix}`),
@@ -65,7 +71,7 @@ export function AgentCatalogue() {
     } finally {
       if (requestId === latestLoad.current) setLoading(false);
     }
-  }, [query, status, t]);
+  }, [query, status, templates, t]);
 
   useEffect(() => {
     void load();
@@ -102,7 +108,8 @@ export function AgentCatalogue() {
     }
   }
 
-  const pagination = usePagedRows(agents, JSON.stringify([query, status]));
+  const pagination = usePagedRows(agents, JSON.stringify([query, status, view]));
+  const filtered = Boolean(query || (status && !templates));
 
   return (
     <div>
@@ -120,9 +127,23 @@ export function AgentCatalogue() {
         body={t("body")}
         title={t("title")}
       />
+      <fieldset className="mb-4 inline-flex gap-1 rounded-lg border-0 bg-[var(--muted)] p-1">
+        <legend className="sr-only">{t("catalogueView")}</legend>
+        {(["agents", "templates"] as const).map((choice) => (
+          <button
+            aria-pressed={view === choice}
+            className="min-h-9 rounded-md px-3 py-1.5 text-sm text-[var(--muted-foreground)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] aria-pressed:bg-[var(--card)] aria-pressed:text-[var(--foreground)] aria-pressed:shadow-[var(--shadow-xs)]"
+            key={choice}
+            onClick={() => setView(choice)}
+            type="button"
+          >
+            {choice === "agents" ? t("viewAgents") : t("viewTemplates")}
+          </button>
+        ))}
+      </fieldset>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <h2 className="text-sm font-semibold">
-          {t("browse")}
+          {templates ? t("viewTemplates") : t("browse")}
           <span className="ml-2 font-normal text-[var(--muted-foreground)]">
             {!loading && !error ? t("results", { count: agents.length }) : ""}
           </span>
@@ -142,17 +163,19 @@ export function AgentCatalogue() {
               value={query}
             />
           </div>
-          <select
-            aria-label={t("status")}
-            className="h-10 max-w-36 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-xs"
-            onChange={(event) => setStatus(event.target.value)}
-            value={status}
-          >
-            <option value="">{t("anyStatus")}</option>
-            <option value="published">{t("published")}</option>
-            <option value="draft">{t("draftStatus")}</option>
-            <option value="archived">{t("archived")}</option>
-          </select>
+          {templates ? null : (
+            <select
+              aria-label={t("status")}
+              className="h-10 max-w-36 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-xs"
+              onChange={(event) => setStatus(event.target.value)}
+              value={status}
+            >
+              <option value="">{t("anyStatus")}</option>
+              <option value="published">{t("published")}</option>
+              <option value="draft">{t("draftStatus")}</option>
+              <option value="archived">{t("archived")}</option>
+            </select>
+          )}
         </div>
       </div>
       {error ? (
@@ -187,9 +210,9 @@ export function AgentCatalogue() {
             aria-hidden="true"
           />
           <p className="max-w-sm text-sm text-[var(--muted-foreground)]">
-            {query || status ? t("emptyFiltered") : t("emptyTitle")}
+            {filtered ? t("emptyFiltered") : templates ? t("templatesEmpty") : t("emptyTitle")}
           </p>
-          {query || status ? (
+          {filtered ? (
             <Button
               className="mt-5"
               onClick={() => {
@@ -201,7 +224,7 @@ export function AgentCatalogue() {
             >
               {t("clearFilters")}
             </Button>
-          ) : canCreate ? (
+          ) : canCreate && !templates ? (
             <Button className="mt-5" asChild>
               <TenantLink href="/agents/new">{t("create")}</TenantLink>
             </Button>
@@ -211,7 +234,7 @@ export function AgentCatalogue() {
       {!loading && agents.length > 0 ? (
         <TableScroll
           className="rounded-xl border border-[var(--border)] bg-[var(--card)]"
-          label={t("browse")}
+          label={templates ? t("viewTemplates") : t("browse")}
         >
           <Table>
             <TableHeader>
@@ -236,10 +259,17 @@ export function AgentCatalogue() {
                           <Bot size={17} strokeWidth={1.5} aria-hidden="true" />
                         </span>
                         <div className="min-w-0">
-                          <h3 className="font-semibold">
-                            <TenantLink href={`/agents/${agent.id}`} className="hover:underline">
-                              {agent.name}
-                            </TenantLink>
+                          <h3 className="flex flex-wrap items-center gap-2 font-semibold">
+                            {templates && !agent.canEdit ? (
+                              agent.name
+                            ) : (
+                              <TenantLink href={`/agents/${agent.id}`} className="hover:underline">
+                                {agent.name}
+                              </TenantLink>
+                            )}
+                            {agent.isTemplate ? (
+                              <Badge tone="info">{t("templateBadge")}</Badge>
+                            ) : null}
                           </h3>
                           <p className="mt-0.5 line-clamp-2 text-[var(--muted-foreground)]">
                             {agent.description || t("noDescription")}
@@ -266,7 +296,15 @@ export function AgentCatalogue() {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center justify-end gap-1">
-                        {canChat && agent.status === "published" && !agent.disabled ? (
+                        {templates || agent.isTemplate ? (
+                          canCreate ? (
+                            <UseTemplateButton
+                              className="h-8 text-xs"
+                              template={agent}
+                              variant="outline"
+                            />
+                          ) : null
+                        ) : canChat && agent.status === "published" && !agent.disabled ? (
                           <Button
                             className="h-8 gap-1.5 text-xs"
                             disabled={pending === agent.id}

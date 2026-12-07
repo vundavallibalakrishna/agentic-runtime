@@ -898,6 +898,17 @@
               }
             ],
             "title": "Risktier"
+          },
+          "isTemplate": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Istemplate"
           }
         },
         "additionalProperties": false,

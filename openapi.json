@@ -4946,6 +4946,22 @@
               ],
               "title": "Owner"
             }
+          },
+          {
+            "name": "template",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Template"
+            }
           }
         ],
         "responses": {
@@ -21243,6 +21259,17 @@
               }
             ],
             "title": "Risktier"
+          },
+          "isTemplate": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Istemplate"
           }
         },
         "additionalProperties": false,
