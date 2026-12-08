@@ -89,6 +89,8 @@ async def test_a_suggestion_keeps_only_what_exists_here_with_its_reason() -> Non
     # the answer's shape.
     sent = seen[0]
     assert "access policy" in sent["messages"][1]["content"]
+    # The agent's instructions are marked as material to read, not rules for the answer.
+    assert "<agent_instructions>" in sent["messages"][1]["content"]
     assert "documents.diff" in sent["messages"][0]["content"]
     assert sent["response_format"]["type"] == "json_schema"
     assert sent["model_alias"] == "reasoning"
@@ -230,3 +232,21 @@ def test_a_connector_with_one_matching_tool_brings_its_others() -> None:
     email = {name for name, tool in found.tools.items() if tool["connector"] == "email"}
     if email & set(names):
         assert email <= set(names)
+
+
+async def test_a_placeholder_the_model_echoes_is_never_shown() -> None:
+    store = demo_store()
+    _answering(
+        store,
+        {
+            "tools": [{"name": "documents.read", "reason": "<why>"}],
+            "skills": [],
+            "collections": [],
+            "missing": ["<what no part can do>", "  "],
+        },
+    )
+
+    got = await suggest_setup(store, _admin(), "Read the contracts.")
+
+    assert got["missing"] == []
+    assert got["tools"][0]["reason"] == ""

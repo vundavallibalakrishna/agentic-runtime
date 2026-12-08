@@ -281,7 +281,13 @@ async def _ask(store: Any, actor: Actor, instructions: str, parts: str) -> dict[
         raise _no_model()
     messages: list[dict[str, object]] = [
         {"role": "system", "content": f"{read_prompt('suggest_setup.md')}\n\n{parts}"},
-        {"role": "user", "content": f"What the agent should do:\n{instructions}"},
+        {
+            "role": "user",
+            "content": (
+                "Choose the parts this agent needs.\n"
+                f"<agent_instructions>\n{instructions}\n</agent_instructions>"
+            ),
+        },
     ]
     response_format = {
         "type": "json_schema",
@@ -406,7 +412,7 @@ def _checked(found: Catalogue, answer: dict[str, object]) -> dict[str, object]:
                 "writes": risk in _WRITES,
                 "needs_approval": risk in _ASKS_APPROVAL,
                 "connector": tool.get("connector"),
-                "reason": _short(item.get("reason"), 300),
+                "reason": _short(item.get("reason") if _real(item.get("reason")) else "", 300),
             }
         )
     connectors: dict[str, dict[str, object]] = {}
@@ -439,10 +445,19 @@ def _checked(found: Catalogue, answer: dict[str, object]) -> dict[str, object]:
 
 
 def _missing(raw: object) -> list[str]:
-    """What the instructions ask for that no part here can do, a few short lines."""
+    """What the instructions ask for that no part here can do, a few short lines.
+
+    A line that is only a placeholder (``<...>``) is the model echoing a format, not
+    content, and is never shown.
+    """
     if not isinstance(raw, list):
         return []
-    return [_short(item, 200) for item in raw if str(item or "").strip()][:5]
+    return [_short(item, 200) for item in raw if _real(item)][:5]
+
+
+def _real(item: object) -> bool:
+    text = str(item or "").strip()
+    return bool(text) and not (text.startswith("<") and text.endswith(">"))
 
 
 def _picked(
@@ -452,7 +467,8 @@ def _picked(
     for item in chosen:
         slug = str(item.get("slug") or "").strip()
         if slug in known and all(row["slug"] != slug for row in picked):
-            picked.append({**known[slug], "reason": _short(item.get("reason"), 300)})
+            reason = item.get("reason") if _real(item.get("reason")) else ""
+            picked.append({**known[slug], "reason": _short(reason, 300)})
     return picked
 
 
