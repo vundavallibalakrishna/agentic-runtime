@@ -101,6 +101,44 @@ describe("agent creation", () => {
       false,
     );
   });
+  it("shows which tools a description implies, as information only", async () => {
+    const asked: unknown[] = [];
+    server.use(
+      http.get("*/api/v1/model-aliases", () => HttpResponse.json({ items: [] })),
+      http.post("*/api/v1/agents:suggest-setup", async ({ request }) => {
+        asked.push(await request.json());
+        return HttpResponse.json({
+          tools: [
+            {
+              name: "documents.diff",
+              server: "documents",
+              tool: "diff",
+              title: "Compare documents",
+              connector: null,
+              reason: "It compares versions.",
+            },
+          ],
+          connectors: [],
+          skills: [],
+          collections: [],
+          missing: [],
+          bindings: [],
+        });
+      }),
+    );
+    show();
+    const suggest = messages.setupSuggestions.suggest;
+    expect(screen.queryByRole("button", { name: suggest })).toBeNull();
+    fireEvent.change(screen.getByLabelText(messages.agents.instruction), {
+      target: { value: "Compare two contract versions" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: suggest }));
+    expect(await screen.findByText("Compare documents")).toBeTruthy();
+    expect(asked).toEqual([{ instructions: "Compare two contract versions" }]);
+    expect(
+      screen.queryByRole("button", { name: messages.setupSuggestions.addSelected }),
+    ).toBeNull();
+  });
   it("pages and searches a large alias catalogue without mounting native options", async () => {
     server.use(
       http.get("*/api/v1/model-aliases", () =>

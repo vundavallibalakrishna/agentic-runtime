@@ -1424,6 +1424,10 @@ from .submit_api_v1_tool_servers_server_id_versions_version_id_submit_post_respo
 from .submit_review_api_v1_review_token_decide_post_response_submit_review_api_v1_review_token_decide_post import (
     SubmitReviewApiV1ReviewTokenDecidePostResponseSubmitReviewApiV1ReviewTokenDecidePost,
 )
+from .suggest_agent_setup_api_v1_agents_suggest_setup_post_response_suggest_agent_setup_api_v1_agents_suggest_setup_post import (
+    SuggestAgentSetupApiV1AgentsSuggestSetupPostResponseSuggestAgentSetupApiV1AgentsSuggestSetupPost,
+)
+from .suggest_body import SuggestBody
 from .suite_body import SuiteBody
 from .suite_body_gate_type_0 import SuiteBodyGateType0
 from .suite_patch import SuitePatch
@@ -2187,6 +2191,8 @@ __all__ = (
     "StepUpApiV1AuthStepUpPostResponseStepUpApiV1AuthStepUpPost",
     "SubmitApiV1ToolServersServerIdVersionsVersionIdSubmitPostResponseSubmitApiV1ToolServersServerIdVersionsVersionIdSubmitPost",
     "SubmitReviewApiV1ReviewTokenDecidePostResponseSubmitReviewApiV1ReviewTokenDecidePost",
+    "SuggestAgentSetupApiV1AgentsSuggestSetupPostResponseSuggestAgentSetupApiV1AgentsSuggestSetupPost",
+    "SuggestBody",
     "SuiteBody",
     "SuiteBodyGateType0",
     "SuitePatch",

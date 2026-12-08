@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { chatAliases } from "@/lib/model-aliases";
 import { useTenantRouter } from "@/lib/use-tenant-router";
 
+import { SetupSuggestions } from "./setup-suggestions";
 import type { Definition } from "./types";
 
 const TEMPLATES = ["blank", "assistant", "researcher", "analyst", "support"] as const;
@@ -268,6 +269,11 @@ export function BuilderScreen() {
             >
               {t("draft")}
             </Button>
+            {instruction.trim().length >= 8 ? (
+              <div className="mt-4">
+                <SetupSuggestions instructions={instruction} />
+              </div>
+            ) : null}
           </section>
           {error ? (
             <p className="mt-3 text-sm text-[var(--destructive)]" role="alert">

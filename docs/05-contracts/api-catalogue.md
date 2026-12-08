@@ -199,6 +199,7 @@ Spec: [05-agent-registry.md](../03-specs/05-agent-registry.md)
 | POST | [`/api/v1/agents/{agent_id}:enable`](../03-specs/05-agent-registry.md#post-apiv1agentsagent_idenable) | `agents:disable` | 3. Public API |
 | GET | [`/api/v1/agents/{agent_id}/where-used`](../03-specs/05-agent-registry.md#get-apiv1agentsagent_idwhere-used) | `agents:edit` | 3. Public API |
 | POST | [`/api/v1/agents:draft-from-description`](../03-specs/05-agent-registry.md#post-apiv1agentsdraft-from-description) | `agents:create` | 3. Public API |
+| POST | [`/api/v1/agents:suggest-setup`](../03-specs/05-agent-registry.md#post-apiv1agentssuggest-setup) | `agents:create` | 3. Public API |
 | PUT | [`/api/v1/me/agent-favourites`](../03-specs/05-agent-registry.md#put-apiv1meagent-favourites) | `agents:read` | 3. Public API |
 | POST | [`/api/v1/bundles:import`](../03-specs/05-agent-registry.md#post-apiv1bundlesimport) | `agents:create` | 3. Public API |
 | GET | [`/api/v1/bundles:export`](../03-specs/05-agent-registry.md#get-apiv1bundlesexport) | `agents:read` | 3. Public API |

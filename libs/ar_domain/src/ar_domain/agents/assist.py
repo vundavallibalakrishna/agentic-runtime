@@ -96,9 +96,11 @@ _BUILDER_SYSTEM = (
     '- "instructions": what the agent does, how it answers, and what it must not do\n'
     '- "starter_prompts": two to four short strings a person could click\n'
     '- "model": {"alias": "reasoning"}\n'
-    '- "tools": a list of {"server": name, "version": "*", "include": ["*"]} using only the '
-    "servers the task needs\n"
-    "Available tool servers: {servers}.\n"
+    '- "tools": the names of the tools the agent needs, as a list of strings, chosen only '
+    "from the TOOLS below and only for what the request asks for\n"
+    '- "skills": slugs from the SKILLS below that match the work, or []\n'
+    '- "knowledge": {"collections": slugs from the KNOWLEDGE BASES below that match, or []}\n'
+    "The parts this workspace has:\n{servers}\n"
     "No markdown fences and no commentary."
 )
 
@@ -116,6 +118,8 @@ async def draft_from_description(store: Any, actor: Actor, description: str) -> 
     last_errors: list[dict[str, object]] = []
     for attempt in range(2):
         parsed = _loads(text)
+        if parsed is not None:
+            parsed = _named_tools(store, actor, parsed)
         if parsed is None:
             last_errors = [{"msg": "model output was not JSON", "type": "validation_failed"}]
         else:
@@ -184,20 +188,27 @@ async def _complete(
     )
 
 
-def _server_names(store: Any, actor: Actor) -> list[str]:
-    rows = getattr(store, "tool_servers", {})
-    names: list[str] = []
-    if isinstance(rows, dict):
-        for row in rows.values():
-            if not isinstance(row, dict):
-                continue
-            owner = row.get("tenant_id")
-            if owner not in (None, actor.tenant_id):
-                continue
-            name = str(row.get("slug") or row.get("name") or "").strip()
-            if name and name not in names:
-                names.append(name)
-    return names or ["files"]
+def _named_tools(store: Any, actor: Actor, parsed: dict[str, object]) -> dict[str, object]:
+    """The model's tool names as definition bindings, keeping only tools that exist here.
+
+    The model names individual tools; a definition groups them by server. A name the
+    workspace does not have is dropped, so a draft never grants a tool it cannot use.
+    """
+    from ar_domain.agents.suggest import bindings, catalogue  # noqa: PLC0415
+
+    raw = parsed.get("tools")
+    if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
+        return parsed
+    found = catalogue(store, actor)
+    named = [str(item) for item in raw if str(item) in found.tools]
+    knowledge = parsed.get("knowledge")
+    collections = knowledge.get("collections") if isinstance(knowledge, dict) else None
+    if isinstance(knowledge, dict) and isinstance(collections, list):
+        knowledge["collections"] = [slug for slug in collections if str(slug) in found.collections]
+    skills = parsed.get("skills")
+    if isinstance(skills, list):
+        parsed["skills"] = [slug for slug in skills if str(slug) in found.skills]
+    return {**parsed, "tools": bindings(named, found)}
 
 
 async def _ask_model(
@@ -214,7 +225,11 @@ async def _ask_model(
     """One chat completion against the tenant's reasoning model. Errors become text."""
     import httpx  # noqa: PLC0415
 
-    system = _BUILDER_SYSTEM.replace("{servers}", ", ".join(_server_names(store, actor)))
+    from ar_domain.agents.suggest import catalogue, catalogue_text, shortlist  # noqa: PLC0415
+
+    found = catalogue(store, actor)
+    parts = catalogue_text(found, shortlist(store, actor, found, description))
+    system = _BUILDER_SYSTEM.replace("{servers}", parts)
     user = f"Create an agent that does this:\n{description.strip()}"
     if errors:
         user = (
@@ -228,7 +243,7 @@ async def _ask_model(
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ],
-        "max_tokens": 1200,
+        "max_tokens": 2000,
     }
     from ar_domain.models.options import apply_request_options  # noqa: PLC0415
 

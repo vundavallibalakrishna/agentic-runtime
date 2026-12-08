@@ -78,3 +78,51 @@ export type ValidationReport = {
   errors?: { msg?: string; type?: string }[];
   warnings?: { msg?: string; type?: string }[];
 };
+
+/** One tool the reasoning model suggests for an agent's instructions. */
+export type SuggestedTool = {
+  /** The qualified name, such as `documents.diff`. */
+  name: string;
+  server: string;
+  tool: string;
+  title?: string;
+  description?: string;
+  riskClass?: string;
+  writes?: boolean;
+  needsApproval?: boolean;
+  /** The connector the tool belongs to, or null for a built-in tool. */
+  connector?: string | null;
+  reason?: string;
+};
+
+export type SuggestedConnector = {
+  slug: string;
+  name: string;
+  connected: boolean;
+  connectPath: string;
+  tools: string[];
+};
+
+export type SuggestedItem = {
+  slug: string;
+  name: string;
+  description?: string;
+  reason?: string;
+};
+
+/** The answer of `POST /api/v1/agents:suggest-setup`. */
+export type SetupSuggestion = {
+  tools: SuggestedTool[];
+  connectors: SuggestedConnector[];
+  skills: SuggestedItem[];
+  collections: SuggestedItem[];
+  missing: string[];
+  bindings: { server: string; version: string; include: string[] }[];
+};
+
+/** What a person ticked in the suggestions and asked to add. */
+export type SetupSelection = {
+  tools: { name: string; server: string; tool: string }[];
+  skills: string[];
+  collections: string[];
+};
