@@ -265,3 +265,40 @@ def test_preview_chat_and_guard_rails() -> None:
     )
     assert failed.status_code == 502
     assert failed.json()["code"] == "upstream_error"
+
+
+def test_a_two_word_field_is_applied_by_patch() -> None:
+    # The body model writes camelCase; the service reads its own names. riskTier and
+    # isTemplate were accepted and then silently dropped.
+    client = _client()
+    created = _create(client, "desk-risk")
+    changed = client.patch(f"/api/v1/agents/{created['id']}", json={"riskTier": "medium"})
+    assert changed.status_code == 200
+    assert changed.json()["riskTier"] == "medium"
+
+
+def test_an_agent_is_offered_as_a_template_over_http_and_used() -> None:
+    client = _client()
+    created = _create(client, "desk-template")
+    agent_id = created["id"]
+    draft = client.patch(f"/api/v1/agents/{agent_id}", json={"isTemplate": True})
+    assert draft.status_code in {409, 422}
+    published = client.post(f"/api/v1/agents/{agent_id}:publish", json={"changeNote": "first"})
+    assert published.status_code == 200, published.text
+
+    marked = client.patch(f"/api/v1/agents/{agent_id}", json={"isTemplate": True})
+
+    assert marked.status_code == 200
+    assert marked.json()["isTemplate"] is True
+    assert marked.json()["visibility"] == "tenant"
+    templates = client.get("/api/v1/agents", params={"template": "true"}).json()["items"]
+    assert [row["id"] for row in templates] == [agent_id]
+    agents = client.get("/api/v1/agents", params={"template": "false"}).json()["items"]
+    assert agent_id not in {row["id"] for row in agents}
+    copy = client.post(
+        f"/api/v1/agents/{agent_id}:duplicate", json={"slug": "my-desk", "name": "My desk"}
+    )
+    assert copy.status_code == 200
+    assert copy.json()["isTemplate"] is False
+    refused = client.post("/api/v1/conversations", json={"agentId": agent_id})
+    assert refused.status_code >= 400

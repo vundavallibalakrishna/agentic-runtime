@@ -131,6 +131,19 @@ class AgentLifecycle:
                 ctx.subagent_max_depth = depth
         return ctx
 
+    def publish_problems(self, actor: Actor, slug: str, definition: dict[str, object]) -> list[str]:
+        """Why a definition could not be published in this workspace now. Empty when it can.
+
+        The same reference check publish makes (models, tools, skills, collections, other
+        agents), run before anything is saved: a pack whose templates cannot be published
+        is refused whole, and leaves no half-installed agent behind.
+        """
+        issues, _resolved = reference_issues(
+            definition, self._for_publish(actor, {"slug": slug}, definition, warnings=False)
+        )
+        errors, _warnings = split_issues(issues)
+        return [item.msg for item in errors]
+
     def _skill_maps(
         self, tenant_id: uuid.UUID
     ) -> tuple[dict[str, str], dict[str, tuple[int, ...]], dict[str, dict[int, str]]]:
@@ -168,6 +181,9 @@ class AgentLifecycle:
         edges: dict[str, tuple[str, ...]] = {}
         for agent in self.store.agents.values():
             if agent.get("tenant_id") != tenant_id or agent.get("status") != "published":
+                continue
+            if agent.get("is_template"):
+                # Another agent may call an agent, never a template: it is only copied.
                 continue
             slug = str(agent.get("slug") or "")
             slugs.add(slug)
@@ -332,6 +348,7 @@ class AgentLifecycle:
             "disabled_at": None,
             "disabled_reason": None,
             "risk_tier": risk_tier,
+            "is_template": False,
             "draft_version_id": None if published else version_id,
             "published_version_id": version_id if published else None,
             "builtin": builtin,
@@ -525,10 +542,15 @@ class AgentLifecycle:
         status: str | None = None,
         visibility: str | None = None,
         owner: str | None = None,
+        template: bool | None = None,
     ) -> list[dict[str, object]]:
+        """The agents this person can see. ``template`` keeps only templates (True), or
+        only the agents that are not (False); left out, both."""
         found: list[dict[str, object]] = []
         for agent in self.store.agents.values():
             if not can_see(agent, actor):
+                continue
+            if template is not None and bool(agent.get("is_template")) != template:
                 continue
             if status is not None and agent.get("status") != status:
                 continue
@@ -623,6 +645,13 @@ class AgentLifecycle:
             raise ArError(ErrorCode.FORBIDDEN, "tenant visibility requires agents:publish")
         if is_builtin_agent(agent) and fields.get("owner_user_id") is not None:
             raise ArError(ErrorCode.INVALID_STATE, "a built-in agent has no owner")
+        if fields.get("is_template") is not None:
+            self._set_template(actor, agent, value=bool(fields["is_template"]))
+        if agent.get("is_template") and fields.get("visibility") not in {None, "tenant"}:
+            raise ArError(
+                ErrorCode.INVALID_STATE,
+                "a template is shared with the workspace; make it an ordinary agent first",
+            )
         for key in (
             "name",
             "description",
@@ -980,11 +1009,42 @@ class AgentLifecycle:
         self._audit(actor, "agent.rolled_back", agent_id, {"version": version})
         return self.detail(self.store.agents[agent_id], actor)
 
+    def _set_template(self, actor: Actor, agent: dict[str, object], *, value: bool) -> None:
+        """Make an agent a template, or an ordinary agent again.
+
+        A template is offered to everyone in the workspace to copy, so marking one is the
+        same decision as sharing an agent with the workspace: it needs ``agents:publish``.
+        It must be published, because what people copy is the published version, and it
+        is shared with the workspace by being marked. The workspace's own built-in agents
+        are not templates.
+        """
+        if value == bool(agent.get("is_template")):
+            return
+        if not actor.has("agents:publish") and not actor.has("agents:manage_all"):
+            raise ArError(ErrorCode.FORBIDDEN, "making a template requires agents:publish")
+        if value and is_builtin_agent(agent):
+            raise ArError(ErrorCode.INVALID_STATE, "a built-in agent cannot be a template")
+        if value and (
+            agent.get("status") != "published"
+            or not isinstance(agent.get("published_version_id"), uuid.UUID)
+        ):
+            raise ArError(ErrorCode.INVALID_STATE, "publish the agent before making it a template")
+        agent["is_template"] = value
+        if value:
+            agent["visibility"] = "tenant"
+        self._audit(actor, "agent.template_changed", agent["id"], {"template": value})
+
     def duplicate(
         self, actor: Actor, agent_id: uuid.UUID, *, slug: str, name: str
     ) -> dict[str, object]:
         agent = self._agent(actor, agent_id)
-        source_id = agent.get("draft_version_id") or agent.get("published_version_id")
+        # A template is copied as it was published: its draft is its owner's work in
+        # progress. Any other agent is copied with its latest edits.
+        source_id = (
+            agent.get("published_version_id")
+            if agent.get("is_template")
+            else agent.get("draft_version_id") or agent.get("published_version_id")
+        )
         definition: dict[str, object] = {}
         if isinstance(source_id, uuid.UUID):
             raw = self.store.versions[source_id].get("definition")
@@ -999,7 +1059,12 @@ class AgentLifecycle:
             visibility="private",
             definition=definition or None,
         )
-        self._audit(actor, "agent.duplicated", agent_id, {"slug": slug})
+        self._audit(
+            actor,
+            "agent.duplicated",
+            agent_id,
+            {"slug": slug, "from_template": bool(agent.get("is_template"))},
+        )
         return created
 
     def disable(

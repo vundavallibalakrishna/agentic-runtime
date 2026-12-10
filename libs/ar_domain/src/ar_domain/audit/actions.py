@@ -114,6 +114,7 @@ class AuditAction(StrEnum):
     AGENT_PUBLISHED = "agent.published"
     AGENT_ROLLED_BACK = "agent.rolled_back"
     AGENT_DUPLICATED = "agent.duplicated"
+    AGENT_TEMPLATE_CHANGED = "agent.template_changed"
     AGENT_ARCHIVED = "agent.archived"
     AGENT_UNARCHIVED = "agent.unarchived"
     AGENT_DISABLED = "agent.disabled"

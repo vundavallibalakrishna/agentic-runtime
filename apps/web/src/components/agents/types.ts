@@ -66,6 +66,8 @@ export type AgentSummary = {
   etag?: string;
   canEdit?: boolean;
   disabled?: boolean;
+  /** A template is copied by people to start their own agent; it is never run itself. */
+  isTemplate?: boolean;
 };
 
 export type AgentDetail = AgentSummary & {

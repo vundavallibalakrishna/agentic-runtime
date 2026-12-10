@@ -4,6 +4,7 @@ import uuid  # noqa: TC003
 from datetime import datetime  # noqa: TC003
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -55,6 +56,9 @@ class Agent(Base):
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     disabled_reason: Mapped[str | None] = mapped_column(Text)
     risk_tier: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'low'"))
+    # A template is an ordinary agent that people copy to start their own. It is not
+    # run itself: it is offered under "Start from a template" and nowhere else.
+    is_template: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     draft_version_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey(

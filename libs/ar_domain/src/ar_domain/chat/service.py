@@ -570,6 +570,7 @@ class ChatBehaviour:
             "status": "published",
             "disabled": False,
             "risk_tier": "low",
+            "is_template": False,
             "draft_version_id": None,
             "published_version_id": version_id,
             "builtin": True,
@@ -1350,6 +1351,7 @@ class ChatBehaviour:
             visibility=str(agent["visibility"]),
             status=str(agent["status"]),
             disabled=bool(agent["disabled"]),
+            is_template=bool(agent.get("is_template")),
         )
 
     def _agent_out(self, agent: dict[str, object]) -> dict[str, object]:
@@ -1405,6 +1407,7 @@ class ChatBehaviour:
             "status": "draft",
             "disabled": False,
             "risk_tier": "low",
+            "is_template": False,
             "draft_version_id": version_id,
             "published_version_id": None,
             "created_at": now,

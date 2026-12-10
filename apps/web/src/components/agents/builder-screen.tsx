@@ -12,9 +12,10 @@ import { chatAliases } from "@/lib/model-aliases";
 import { useTenantRouter } from "@/lib/use-tenant-router";
 
 import { SetupSuggestions } from "./setup-suggestions";
+import { TemplateGallery } from "./template-gallery";
 import type { Definition } from "./types";
+import { slugFromName } from "./use-template";
 
-const TEMPLATES = ["blank", "assistant", "researcher", "analyst", "support"] as const;
 const GENERAL_TOOLS = [
   "code",
   "shell",
@@ -215,18 +216,18 @@ export function BuilderScreen() {
     }
   }
 
-  async function fromTemplate(template: string) {
+  async function startBlank() {
     if (busy) return;
     setBusy(true);
     setError("");
-    const slug = `${template}-${Date.now().toString(36)}`.slice(0, 40);
+    const name = t("create");
     try {
       const created = await api<{ id: string }>("/api/v1/agents", {
         method: "POST",
         body: JSON.stringify({
-          slug,
-          name: template[0]?.toUpperCase() + template.slice(1),
-          template,
+          slug: slugFromName(name),
+          name,
+          template: "blank",
           visibility: "private",
         }),
       });
@@ -343,29 +344,7 @@ export function BuilderScreen() {
               </div>
             </section>
           ) : null}
-          <section className="detail-panel">
-            <h2 className="text-sm font-semibold">{t("templates")}</h2>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {TEMPLATES.map((template) => (
-                <Button
-                  key={template}
-                  onClick={() => void fromTemplate(template)}
-                  type="button"
-                  variant="outline"
-                >
-                  {template === "blank"
-                    ? t("template_blank")
-                    : template === "assistant"
-                      ? t("template_assistant")
-                      : template === "researcher"
-                        ? t("template_researcher")
-                        : template === "analyst"
-                          ? t("template_analyst")
-                          : t("template_support")}
-                </Button>
-              ))}
-            </div>
-          </section>
+          <TemplateGallery disabled={busy} onStartBlank={() => void startBlank()} />
         </div>
         <details className="detail-panel form-sections">
           <summary className="cursor-pointer text-base font-semibold">{t("createForm")}</summary>

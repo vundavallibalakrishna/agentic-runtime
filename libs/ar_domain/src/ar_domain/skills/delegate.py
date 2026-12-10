@@ -345,6 +345,9 @@ def _agent_by_slug(store: Any, tenant: object, slug: str) -> dict[str, object] |
     for row in store.agents.values():
         if not isinstance(row, dict) or row.get("slug") != slug:
             continue
+        if row.get("is_template"):
+            # A template is copied to make an agent; it is never handed work.
+            continue
         if tenant is not None and row.get("tenant_id") != tenant:
             continue
         return row
