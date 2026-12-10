@@ -161,10 +161,10 @@ export function SetupSuggestions({ instructions = "", agentId, onApply }: Props)
       aria-labelledby={`${baseId}-title`}
       className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-4"
     >
-      <h3 className="flex items-center gap-2 text-sm font-semibold" id={`${baseId}-title`}>
+      <h2 className="flex items-center gap-2 text-sm font-semibold" id={`${baseId}-title`}>
         <Sparkles aria-hidden="true" className="size-4" />
         {t("title")}
-      </h3>
+      </h2>
       <p className="mt-1 text-sm text-[var(--muted-foreground)]">
         {choosing ? t("help") : t("helpInfo")}
       </p>
@@ -198,7 +198,7 @@ export function SetupSuggestions({ instructions = "", agentId, onApply }: Props)
           <div className="space-y-4">
             {result.tools.length ? (
               <div>
-                <h4 className="text-sm font-semibold">{t("tools")}</h4>
+                <h3 className="text-sm font-semibold">{t("tools")}</h3>
                 <ul className="mt-2 space-y-2">
                   {result.tools.map((tool) => {
                     const id = `${baseId}-tool-${tool.name}`;
@@ -251,7 +251,7 @@ export function SetupSuggestions({ instructions = "", agentId, onApply }: Props)
             ) : null}
             {result.connectors.length ? (
               <div>
-                <h4 className="text-sm font-semibold">{t("connectors")}</h4>
+                <h3 className="text-sm font-semibold">{t("connectors")}</h3>
                 <ul className="mt-2 space-y-2">
                   {result.connectors.map((connector) => (
                     <li className="flex flex-wrap items-center gap-2 text-sm" key={connector.slug}>
@@ -277,7 +277,7 @@ export function SetupSuggestions({ instructions = "", agentId, onApply }: Props)
             ) : null}
             {result.skills.length ? (
               <div>
-                <h4 className="text-sm font-semibold">{t("skills")}</h4>
+                <h3 className="text-sm font-semibold">{t("skills")}</h3>
                 <ul className="mt-2 space-y-2">
                   {result.skills.map((item) => itemRow(item, "skill", skills, setSkills))}
                 </ul>
@@ -285,7 +285,7 @@ export function SetupSuggestions({ instructions = "", agentId, onApply }: Props)
             ) : null}
             {result.collections.length ? (
               <div>
-                <h4 className="text-sm font-semibold">{t("collections")}</h4>
+                <h3 className="text-sm font-semibold">{t("collections")}</h3>
                 <ul className="mt-2 space-y-2">
                   {result.collections.map((item) =>
                     itemRow(item, "collection", collections, setCollections),
@@ -297,7 +297,7 @@ export function SetupSuggestions({ instructions = "", agentId, onApply }: Props)
         ) : null}
         {result?.missing.length ? (
           <div className="mt-4">
-            <h4 className="text-sm font-semibold">{t("missing")}</h4>
+            <h3 className="text-sm font-semibold">{t("missing")}</h3>
             <p className="text-xs text-[var(--muted-foreground)]">{t("missingHelp")}</p>
             <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
               {result.missing.map((line) => (
