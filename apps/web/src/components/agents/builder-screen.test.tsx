@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { HttpResponse, http } from "msw";
+import { delay, HttpResponse, http } from "msw";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,7 +16,11 @@ function show() {
     </NextIntlClientProvider>,
   );
 }
-beforeEach(() => push.mockClear());
+beforeEach(() => {
+  push.mockClear();
+  // No templates unless a test offers some.
+  server.use(http.get("*/api/v1/agents", () => HttpResponse.json({ items: [] })));
+});
 
 describe("agent creation", () => {
   it("keeps optional controls collapsed and creates a draft for review without publishing", async () => {
@@ -129,5 +133,96 @@ describe("agent creation", () => {
     fireEvent.click(picker.getByRole("button", { name: /tenant-chat-99999/ }));
     expect(screen.getByRole("button", { name: "Model alias: tenant-chat-99999" })).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("start from a template", () => {
+  it("shows a loading state, then the templates the person can copy", async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get("*/api/v1/agents", async ({ request }) => {
+        asked.push(new URL(request.url).search);
+        await delay(50);
+        return HttpResponse.json({
+          items: [
+            {
+              id: "tpl-1",
+              slug: "gap-analysis",
+              name: "Gap analysis",
+              description: "Compares a policy with a standard.",
+              status: "published",
+              isTemplate: true,
+            },
+          ],
+        });
+      }),
+    );
+    show();
+    expect(screen.getByRole("status", { name: messages.agents.templatesLoading })).toBeTruthy();
+    expect(await screen.findByText("Compares a policy with a standard.")).toBeTruthy();
+    expect(asked).toEqual(["?template=true"]);
+    expect(screen.getByRole("heading", { name: "Gap analysis" })).toBeTruthy();
+    expect(screen.queryByRole("status", { name: messages.agents.templatesLoading })).toBeNull();
+    expect(screen.queryByText(messages.agents.templatesEmpty)).toBeNull();
+  });
+
+  it("says plainly when there are no templates and still offers a blank start", async () => {
+    const created: { template?: string; slug: string; name: string }[] = [];
+    server.use(
+      http.get("*/api/v1/agents", () => HttpResponse.json({ items: [] })),
+      http.post("*/api/v1/agents", async ({ request }) => {
+        created.push((await request.json()) as (typeof created)[number]);
+        return HttpResponse.json({ id: "blank-agent" });
+      }),
+    );
+    show();
+    expect(await screen.findByText(messages.agents.templatesEmpty)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: messages.agents.startBlank }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/agents/blank-agent"));
+    expect(created[0]?.template).toBe("blank");
+    expect(created[0]?.slug).toMatch(/^[a-z0-9-]{2,63}$/);
+  });
+
+  it("shows an error with a retry when the templates cannot be loaded", async () => {
+    let attempts = 0;
+    server.use(
+      http.get("*/api/v1/agents", () =>
+        ++attempts === 1
+          ? HttpResponse.json({ detail: "Agents unavailable" }, { status: 503 })
+          : HttpResponse.json({
+              items: [{ id: "tpl-1", slug: "gap", name: "Gap analysis", isTemplate: true }],
+            }),
+      ),
+    );
+    show();
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText(messages.agents.templatesError)).toBeTruthy();
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByRole("button", { name: "Use this template: Gap analysis" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(messages.agents.templatesError)).toBeNull();
+  });
+
+  it("copies a template under the chosen name and opens the new agent", async () => {
+    const copies: { slug: string; name: string }[] = [];
+    server.use(
+      http.get("*/api/v1/agents", () =>
+        HttpResponse.json({
+          items: [{ id: "tpl-1", slug: "gap", name: "Gap analysis", isTemplate: true }],
+        }),
+      ),
+      http.post("*/api/v1/agents/tpl-1:duplicate", async ({ request }) => {
+        copies.push((await request.json()) as (typeof copies)[number]);
+        return HttpResponse.json({ id: "copy-1" });
+      }),
+    );
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Use this template: Gap analysis" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Start from Gap analysis" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Create agent" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/agents/copy-1"));
+    expect(copies[0]?.name).toBe("Gap analysis");
+    expect(copies[0]?.slug).toMatch(/^gap-analysis-[a-z0-9]+$/);
   });
 });

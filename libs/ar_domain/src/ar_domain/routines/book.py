@@ -660,6 +660,9 @@ class RoutineBook:
         agent = self.store.agents.get(agent_id)
         if not isinstance(agent, dict) or agent.get("tenant_id") != actor.tenant_id:
             raise NotFoundError("agent not found")
+        if agent.get("is_template"):
+            # A template is copied to make an agent; a routine runs an agent.
+            raise NotFoundError("agent not found")
         view = AgentView(
             tenant_id=str(agent["tenant_id"]),
             owner_user_id=None

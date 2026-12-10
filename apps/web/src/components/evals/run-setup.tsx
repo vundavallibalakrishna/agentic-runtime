@@ -333,7 +333,8 @@ export function RunSetup(props: Props) {
           <fieldset disabled={Boolean(busy || attempt)} className="grid min-w-0 gap-4">
             <ReferencePicker
               label={t("targetAgent")}
-              endpoint="/api/v1/agents"
+              endpoint="/api/v1/agents?template=false"
+              filterRow={(row) => (row as { isTemplate?: boolean }).isTemplate !== true}
               value={agentId}
               selection={agent || props.suite.agent}
               onChange={(value) => {

@@ -42,6 +42,9 @@ def _runnable(agent: dict[str, Any]) -> dict[str, Any]:
     published = agent.get("published_version_id") is not None
     if str(agent.get("status") or "") not in _PUBLISHED or not published:
         raise NotFoundError("agent is not published")
+    if agent.get("is_template"):
+        # A template is copied to make an agent; it is not run itself.
+        raise NotFoundError("agent is not published")
     return agent
 
 

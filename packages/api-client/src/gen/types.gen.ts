@@ -106,6 +106,10 @@ export type AgentPatch = {
      * Risktier
      */
     riskTier?: string | null;
+    /**
+     * Istemplate
+     */
+    isTemplate?: boolean | null;
 };
 
 /**
@@ -7640,6 +7644,10 @@ export type ListAgentsApiV1AgentsGetData = {
          * Owner
          */
         owner?: string | null;
+        /**
+         * Template
+         */
+        template?: boolean | null;
     };
     url: '/api/v1/agents';
 };

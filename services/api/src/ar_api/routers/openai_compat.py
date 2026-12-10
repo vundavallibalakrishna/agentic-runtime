@@ -97,7 +97,7 @@ def _agent(request: Request, slug: str) -> dict[str, object]:
     version_id = found.get("published_version_id")
     version = store.versions.get(version_id) if isinstance(version_id, uuid.UUID) else None
     definition = version.get("definition") if isinstance(version, dict) else None
-    if not _channel_open(definition):
+    if not _channel_open(definition) or found.get("is_template"):
         raise NotFoundError()
     view = AgentView(
         tenant_id=str(found.get("tenant_id")),
@@ -191,6 +191,8 @@ async def list_models(request: Request) -> JSONResponse:
         if agent.get("tenant_id") != principal.tenant_id:
             continue
         if str(agent.get("status") or "") not in {"published", "active"}:
+            continue
+        if agent.get("is_template"):
             continue
         version_id = agent.get("published_version_id")
         version = store.versions.get(version_id) if isinstance(version_id, uuid.UUID) else None

@@ -362,11 +362,11 @@ async def _agents(session: AsyncSession, rows: list[dict[str, Any]]) -> None:
     sql = """
         INSERT INTO agents (
             id, tenant_id, slug, name, description, owner_user_id, owner_team_id,
-            visibility, status, disabled_at, disabled_reason, risk_tier,
+            visibility, status, disabled_at, disabled_reason, risk_tier, is_template,
             draft_version_id, published_version_id, created_at, updated_at
         ) VALUES (
             :id, :tenant_id, :slug, :name, :description, :owner_user_id, :owner_team_id,
-            :visibility, :status, :disabled_at, :disabled_reason, :risk_tier,
+            :visibility, :status, :disabled_at, :disabled_reason, :risk_tier, :is_template,
             :draft_version_id, :published_version_id, :created_at, :updated_at
         )
         ON CONFLICT (id) DO UPDATE SET
@@ -377,6 +377,7 @@ async def _agents(session: AsyncSession, rows: list[dict[str, Any]]) -> None:
             disabled_at = EXCLUDED.disabled_at,
             disabled_reason = EXCLUDED.disabled_reason,
             risk_tier = EXCLUDED.risk_tier,
+            is_template = EXCLUDED.is_template,
             draft_version_id = EXCLUDED.draft_version_id,
             published_version_id = EXCLUDED.published_version_id,
             updated_at = EXCLUDED.updated_at
@@ -403,6 +404,7 @@ async def _agents(session: AsyncSession, rows: list[dict[str, Any]]) -> None:
                 "disabled_at": as_dt(row.get("disabled_at")),
                 "disabled_reason": row.get("disabled_reason"),
                 "risk_tier": as_text(row.get("risk_tier"), "low"),
+                "is_template": bool(row.get("is_template")),
                 "draft_version_id": as_uuid(row.get("draft_version_id")),
                 "published_version_id": as_uuid(row.get("published_version_id")),
                 "created_at": as_dt(row.get("created_at")) or now,

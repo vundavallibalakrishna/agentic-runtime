@@ -32,6 +32,8 @@ class AgentPatch(ApiModel):
     owner_team_id: uuid.UUID | None = None
     owner_user_id: uuid.UUID | None = None
     risk_tier: str | None = None
+    # A template is copied by people to start their own agent; it is not run itself.
+    is_template: bool | None = None
 
 
 class DraftBody(ApiModel):
@@ -83,16 +85,19 @@ def _page(items: list[dict[str, object]]) -> dict[str, object]:
 
 @router.get("/api/v1/agents", dependencies=[Depends(require_permission("agents:read"))])
 @expose(public=False, permission="agents:read", projection="agents")
-async def list_agents(
+async def list_agents(  # noqa: PLR0917
     request: Request,
     q: Annotated[str | None, Query()] = None,
     status: Annotated[str | None, Query()] = None,
     visibility: Annotated[str | None, Query()] = None,
     owner: Annotated[str | None, Query()] = None,
+    template: Annotated[bool | None, Query()] = None,
 ) -> dict[str, object]:
     actor = actor_from(principal_of(request))
     return _page(
-        _life(request).list_agents(actor, q=q, status=status, visibility=visibility, owner=owner)
+        _life(request).list_agents(
+            actor, q=q, status=status, visibility=visibility, owner=owner, template=template
+        )
     )
 
 
@@ -150,7 +155,9 @@ async def patch_agent(
     request: Request,
     if_match: Annotated[str | None, Header(alias="If-Match")] = None,
 ) -> dict[str, object]:
-    fields = body.model_dump(exclude_unset=True)
+    # The service reads its own field names. The model writes camelCase by default, so
+    # a two-word field (riskTier, ownerTeamId, isTemplate) was never applied.
+    fields = body.model_dump(exclude_unset=True, by_alias=False)
     return _life(request).update(
         actor_from(principal_of(request)), agent_id, if_match=if_match, fields=fields
     )

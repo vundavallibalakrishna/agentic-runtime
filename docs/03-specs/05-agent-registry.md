@@ -29,7 +29,7 @@ The built-in agents every tenant has (`assistant`, `builder`) ship with the prod
 ## 3. Public API
 
 #### GET /api/v1/agents
-Permission `agents:read`. Query: `q`, `status` (`draft|published|archived`), `visibility`, `owner=me`, `team_id`, `usable=true` (published, not disabled, visible: used by the chat picker), `channel` (`web|slack|...` filters by `definition.channels`), `sort` (`name`, `-updated_at`). Item `AgentSummary {id, slug, name, description, avatar_url, visibility, status, disabled, risk_tier, owner: {id, display_name}, owner_team: {id, name}|null, published_version: int|null, draft_version: int|null, updated_at, can_edit: bool}`.
+Permission `agents:read`. Query: `template=true|false` (only templates, or only agents that are not; omitted, both), `q`, `status` (`draft|published|archived`), `visibility`, `owner=me`, `team_id`, `usable=true` (published, not disabled, visible: used by the chat picker), `channel` (`web|slack|...` filters by `definition.channels`), `sort` (`name`, `-updated_at`). Item `AgentSummary {id, slug, name, description, avatar_url, visibility, status, disabled, risk_tier, owner: {id, display_name}, owner_team: {id, name}|null, published_version: int|null, draft_version: int|null, updated_at, can_edit: bool}`.
 
 #### POST /api/v1/agents
 Permission `agents:create`. Body `{slug, name, description?, visibility?, owner_team_id?, risk_tier?, definition?: AgentDefinition, template?: "blank"|"assistant"|"researcher"|"analyst"|"support"}`. Creates the agent (`status='draft'`) and draft version 1 (definition from body or template; templates live in `ar_domain.agents.templates`). Response `Agent` (`AgentSummary` + `draft: AgentVersion`). Errors: 409 `conflict` (slug), 422.
@@ -38,7 +38,10 @@ Permission `agents:create`. Body `{slug, name, description?, visibility?, owner_
 Permission `agents:read` + visibility. Response `Agent` including `published: AgentVersion|null`, `draft: AgentVersion|null` (draft only if `can_edit`), `etag`.
 
 #### PATCH /api/v1/agents/{agent_id}
-Editors. Body `{name?, description?, visibility?, owner_team_id?, owner_user_id?, risk_tier?, avatar_file_id?}` with `If-Match`. Changing `visibility` to `tenant` requires `agents:publish`.
+Editors. Body `{name?, description?, visibility?, owner_team_id?, owner_user_id?, risk_tier?, avatar_file_id?, isTemplate?}` with `If-Match`. Changing `visibility` to `tenant` requires `agents:publish`. `isTemplate: true` makes a published agent a template (§3a); it needs `agents:publish`, shares the agent with the workspace, and is refused for a draft or a built-in agent. While an agent is a template its visibility stays `tenant`. Audit `agent.template_changed`.
+
+#### Templates (§3a)
+A template is an ordinary agent, with its ordinary versions, that people copy to start their own. The flag is the column `agents.is_template`; there is no table of its own, so a template follows every change to the agent's design. A template is never run: chat, routines, channels, the widget, delegation, orchestration and the `/v1`, MCP and OpenAI-compatible APIs refuse it. It is used with `POST /api/v1/agents/{agent_id}:duplicate`, which copies the template's published version into the caller's own private draft. Industry templates ship as agent resources in a content pack with `metadata.template: true`; installing the pack publishes each one and offers it to the workspace, and an upgrade publishes the new version. Core ships no template.
 
 #### DELETE /api/v1/agents/{agent_id}
 Owner or `agents:manage_all`. Allowed only if the agent was never published and has no conversations; otherwise 409 `invalid_state` (use `:archive`).

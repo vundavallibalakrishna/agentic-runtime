@@ -3,6 +3,8 @@ import { expect, type Page, test } from "./support/harness";
 import { signInAs } from "./support/sign-in";
 
 const shots = process.env.E2E_SCREENSHOT_DIR ?? "../../docs/testing/workspace-polish";
+// The catalogue asks for its agents with a query, such as `?template=false`.
+const agentList = /\/api\/v1\/agents(\?.*)?$/;
 
 async function signIn(page: Page, role = "admin") {
   await page.goto("/login");
@@ -55,7 +57,7 @@ test("catalogue loading, empty filters, retry and member permissions", async ({ 
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByRole("heading", { name: "Helpdesk", exact: true })).toBeVisible();
 
-  await page.route("**/api/v1/agents", (route) =>
+  await page.route(agentList, (route) =>
     route.fulfill({
       status: 503,
       contentType: "application/json",
@@ -66,7 +68,7 @@ test("catalogue loading, empty filters, retry and member permissions", async ({ 
   await expect(
     page.getByRole("alert").filter({ hasText: "Agents are temporarily unavailable." }),
   ).toContainText("Agents are temporarily unavailable.");
-  await page.unroute("**/api/v1/agents");
+  await page.unroute(agentList);
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("heading", { name: "Helpdesk", exact: true })).toBeVisible();
 
@@ -74,7 +76,7 @@ test("catalogue loading, empty filters, retry and member permissions", async ({ 
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/v1/agents", async (route) => {
+  await page.route(agentList, async (route) => {
     await gate;
     await route.continue();
   });

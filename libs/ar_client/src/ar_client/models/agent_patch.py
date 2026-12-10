@@ -26,6 +26,7 @@ class AgentPatch:
         owner_team_id (None | Unset | UUID):
         owner_user_id (None | Unset | UUID):
         risk_tier (None | str | Unset):
+        is_template (bool | None | Unset):
     """
 
     name: None | str | Unset = UNSET
@@ -34,6 +35,7 @@ class AgentPatch:
     owner_team_id: None | Unset | UUID = UNSET
     owner_user_id: None | Unset | UUID = UNSET
     risk_tier: None | str | Unset = UNSET
+    is_template: bool | None | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         name: None | str | Unset
@@ -76,6 +78,12 @@ class AgentPatch:
         else:
             risk_tier = self.risk_tier
 
+        is_template: bool | None | Unset
+        if isinstance(self.is_template, Unset):
+            is_template = UNSET
+        else:
+            is_template = self.is_template
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update({})
@@ -91,6 +99,8 @@ class AgentPatch:
             field_dict["ownerUserId"] = owner_user_id
         if risk_tier is not UNSET:
             field_dict["riskTier"] = risk_tier
+        if is_template is not UNSET:
+            field_dict["isTemplate"] = is_template
 
         return field_dict
 
@@ -168,6 +178,15 @@ class AgentPatch:
 
         risk_tier = _parse_risk_tier(d.pop("riskTier", UNSET))
 
+        def _parse_is_template(data: object) -> bool | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(bool | None | Unset, data)
+
+        is_template = _parse_is_template(d.pop("isTemplate", UNSET))
+
         agent_patch = cls(
             name=name,
             description=description,
@@ -175,6 +194,7 @@ class AgentPatch:
             owner_team_id=owner_team_id,
             owner_user_id=owner_user_id,
             risk_tier=risk_tier,
+            is_template=is_template,
         )
 
         return agent_patch

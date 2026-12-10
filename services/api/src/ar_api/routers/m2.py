@@ -645,7 +645,8 @@ async def patch_conversation(
     conversation_id: uuid.UUID, body: ConversationPatch, request: Request
 ) -> dict[str, object]:
     principal = _principal(request)
-    fields = body.model_dump(exclude_unset=True)
+    # Field names as the service reads them: the model writes camelCase by default.
+    fields = body.model_dump(exclude_unset=True, by_alias=False)
     return _chat(request).patch_conversation(
         _tenant(principal),
         uuid.UUID(principal.id),
