@@ -97,7 +97,7 @@ export type SuggestedTool = {
   reason?: string;
 };
 
-export type SuggestedConnector = {
+type SuggestedConnector = {
   slug: string;
   name: string;
   connected: boolean;
