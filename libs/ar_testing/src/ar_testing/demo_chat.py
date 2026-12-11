@@ -23,6 +23,8 @@ DEMO_CHAT_SET = "demo-chat"
 
 # The builder's system prompt carries this phrase; a turn that has it is an agent draft.
 _BUILDER_SYSTEM = "agent definition for Cura Works"
+# The setup suggestion's system prompt carries this one.
+_SUGGEST_SYSTEM = "You choose the tools for an agent on Cura Works"
 
 
 def _agent_definition(instructions: str) -> str:
@@ -33,7 +35,7 @@ def _agent_definition(instructions: str) -> str:
             "instructions": instructions,
             "starter_prompts": ["Review this report", "What is missing?"],
             "model": {"alias": "reasoning"},
-            "tools": [{"server": "files", "version": "*", "include": ["*"]}],
+            "tools": ["documents.read", "documents.search"],
         }
     )
 
@@ -178,6 +180,25 @@ DEMO_CHAT: list[dict[str, object]] = [
     # revises the draft to ask for the report name is answered with that in its instructions;
     # anything else about the vendor report gets the general draft. A request that matches
     # neither falls through to the echo, which is not JSON — so the builder reports it.
+    # A setup suggestion for a vendor-report reviewer: two document tools, one with a name
+    # the workspace does not have (which the check drops), and one thing it cannot do.
+    {
+        "match": {"system_contains": _SUGGEST_SYSTEM, "contains": "vendor"},
+        "respond": {
+            "text": json.dumps(
+                {
+                    "tools": [
+                        {"name": "documents.read", "reason": "Read the vendor report."},
+                        {"name": "documents.search", "reason": "Find the relevant clauses."},
+                        {"name": "documents.teleport", "reason": "Not a real tool."},
+                    ],
+                    "skills": [],
+                    "collections": [],
+                    "missing": ["Sending the findings to the vendor by post."],
+                }
+            )
+        },
+    },
     {
         "match": {"system_contains": _BUILDER_SYSTEM, "contains": "report name"},
         "respond": {

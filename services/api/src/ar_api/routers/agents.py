@@ -11,6 +11,7 @@ from ar_api.deps import expose, require_permission
 from ar_contracts.api_model import ApiModel
 from ar_domain.agents.assist import draft_from_description
 from ar_domain.agents.service import AgentLifecycle
+from ar_domain.agents.suggest import MAX_INSTRUCTIONS, suggest_setup
 
 router = APIRouter()
 
@@ -70,6 +71,12 @@ class DescriptionBody(ApiModel):
     available_only: bool = True
 
 
+class SuggestBody(ApiModel):
+    # What the agent should do. Left empty with an agent named, its saved instructions.
+    instructions: str = Field(default="", max_length=MAX_INSTRUCTIONS)
+    agent_id: uuid.UUID | None = None
+
+
 class FavouriteBody(ApiModel):
     agent_id: uuid.UUID
     favourite: bool = True
@@ -113,6 +120,25 @@ async def create_agent(body: AgentCreate, request: Request) -> dict[str, object]
         risk_tier=body.risk_tier,
         template=body.template,
         definition=body.definition,
+    )
+
+
+@router.post(
+    "/api/v1/agents:suggest-setup",
+    dependencies=[Depends(require_permission("agents:create"))],
+)
+@expose(public=False, permission="agents:create")
+async def suggest_agent_setup(body: SuggestBody, request: Request) -> dict[str, object]:
+    """The tools, connectors, skills and knowledge bases the instructions call for.
+
+    Each comes with a reason; nothing is applied. One call to the workspace's reasoning
+    model, counted toward its usage.
+    """
+    return await suggest_setup(
+        chat_of(request),
+        actor_from(principal_of(request)),
+        body.instructions,
+        agent_id=body.agent_id,
     )
 
 

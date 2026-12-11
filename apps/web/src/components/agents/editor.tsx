@@ -2,7 +2,7 @@
 
 import { Plug } from "lucide-react";
 import { useParams } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { MemoryReview } from "@/components/agent-builder/MemoryReview";
 import { ActionStatus, BackButton, DetailState } from "@/components/common/detail-state";
@@ -17,7 +17,9 @@ import { api } from "@/lib/api";
 import { chatAliases } from "@/lib/model-aliases";
 
 import { ExposePanel } from "./expose-panel";
-import type { AgentDetail, Definition, ValidationReport } from "./types";
+import { mergeSetup } from "./merge-setup";
+import { SetupSuggestions } from "./setup-suggestions";
+import type { AgentDetail, Definition, SetupSelection, ValidationReport } from "./types";
 
 const ADVANCED = [
   "instructions",
@@ -32,6 +34,8 @@ const ADVANCED = [
 export function AgentEditor() {
   const t = useTranslations("agents");
   const detail = useTranslations("detail");
+  const suggestions = useTranslations("setupSuggestions");
+  const locale = useLocale();
   const [notice, setNotice] = useState("");
   const params = useParams<{ id: string }>();
   const agentId = params.id;
@@ -273,6 +277,19 @@ export function AgentEditor() {
       selected.add(name);
     }
     setData([...selected]);
+  }
+
+  function addSuggested(selection: SetupSelection): string {
+    const { definition: next, added } = mergeSetup(definition, selection);
+    const parts = [
+      added.tools ? suggestions("addedTools", { count: added.tools }) : "",
+      added.skills ? suggestions("addedSkills", { count: added.skills }) : "",
+      added.collections ? suggestions("addedCollections", { count: added.collections }) : "",
+    ].filter(Boolean);
+    if (parts.length === 0) return suggestions("addedNothing");
+    updateDefinition(next);
+    const items = new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(parts);
+    return suggestions("added", { items });
   }
 
   function updateDefinition(next: Definition) {
@@ -618,6 +635,12 @@ export function AgentEditor() {
                       </summary>
                       <fieldset className="min-w-0 p-4 pt-2">
                         <legend className="sr-only">{t("toolsAndConnectors")}</legend>
+                        <div className="mt-2">
+                          <SetupSuggestions
+                            instructions={definition.instructions ?? ""}
+                            onApply={addSuggested}
+                          />
+                        </div>
                         {servers.length === 0 ? (
                           <p className="mt-2 text-sm text-[var(--muted-foreground)]">
                             {t("noTools")}

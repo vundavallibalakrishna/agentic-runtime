@@ -307,7 +307,10 @@ async def test_builder_apply_does_not_publish() -> None:
     read = BuilderService(store).read(actor, uuid.UUID(session["session_id"]))
     proposal = read["proposal"]
     tools = proposal["resources"][0]["spec"]["tools"]
-    assert any(item.get("server") == "files" for item in tools)
+    # The model named two document tools; the draft grants exactly those, not the server.
+    assert [(item["server"], item["include"]) for item in tools] == [
+        ("documents", ["read", "search"])
+    ]
     warnings = read["validation"]["warnings"]
     assert not any(item.get("type") == "unknown_reference" for item in warnings)
     applied = BuilderService(store).apply(

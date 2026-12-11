@@ -47,7 +47,7 @@ test("build, publish, roll back and import a bundle", async ({ page }) => {
     .getByLabel("What should this agent do?")
     .fill("create an agent that reviews quarterly vendor reports and flags gaps");
   await page.getByRole("button", { name: "Draft" }).click();
-  await expect(page.getByText("Tool: files")).toBeVisible();
+  await expect(page.getByText("Tool: documents")).toBeVisible();
   await expect(page.getByLabel("Validation")).toBeVisible();
   const builder = await new AxeBuilder({ page }).analyze();
   expect(builder.violations).toEqual([]);
@@ -105,7 +105,7 @@ test("catalogue, builder and editor in light and dark", async ({ page }) => {
     .getByLabel("What should this agent do?")
     .fill("create an agent that reviews quarterly vendor reports and flags gaps");
   await page.getByRole("button", { name: "Draft" }).click();
-  await expect(page.getByText("Tool: files")).toBeVisible();
+  await expect(page.getByText("Tool: documents")).toBeVisible();
   await capture(page, "builder");
   await page.getByRole("button", { name: "Start blank" }).click();
   await expect(page.getByRole("textbox", { name: "Instructions", exact: true })).toBeVisible();

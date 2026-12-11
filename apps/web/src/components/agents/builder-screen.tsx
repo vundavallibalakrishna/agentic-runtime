@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { chatAliases } from "@/lib/model-aliases";
 import { useTenantRouter } from "@/lib/use-tenant-router";
 
+import { SetupSuggestions } from "./setup-suggestions";
 import { TemplateGallery } from "./template-gallery";
 import type { Definition } from "./types";
 import { slugFromName } from "./use-template";
@@ -269,6 +270,11 @@ export function BuilderScreen() {
             >
               {t("draft")}
             </Button>
+            {instruction.trim().length >= 8 ? (
+              <div className="mt-4">
+                <SetupSuggestions instructions={instruction} />
+              </div>
+            ) : null}
           </section>
           {error ? (
             <p className="mt-3 text-sm text-[var(--destructive)]" role="alert">

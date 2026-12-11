@@ -148,7 +148,11 @@ def test_builder_bundle_and_pack_routes() -> None:
     view = client.get(f"/api/v1/builder/sessions/{session_id}")
     assert view.status_code == 200
     spec = view.json()["proposal"]["resources"][0]["spec"]
-    assert spec["tools"][0]["server"] == "files"
+    # The draft grants the two tools the model named, not the whole server.
+    assert (spec["tools"][0]["server"], spec["tools"][0]["include"]) == (
+        "documents",
+        ["read", "search"],
+    )
     assert view.json()["validation"]["errors"] == []
     revised = client.post(
         f"/api/v1/builder/sessions/{session_id}/messages",

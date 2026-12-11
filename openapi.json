@@ -5028,6 +5028,47 @@
         }
       }
     },
+    "/api/v1/agents:suggest-setup": {
+      "post": {
+        "summary": "Suggest Agent Setup",
+        "description": "The tools, connectors, skills and knowledge bases the instructions call for.\n\nEach comes with a reason; nothing is applied. One call to the workspace's reasoning\nmodel, counted toward its usage.",
+        "operationId": "suggest_agent_setup_api_v1_agents_suggest_setup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Suggest Agent Setup Api V1 Agents Suggest Setup Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/agents:draft-from-description": {
       "post": {
         "summary": "Draft Agent",
@@ -26776,6 +26817,31 @@
         "type": "object",
         "required": ["toolId", "expiresAt"],
         "title": "StandingBody"
+      },
+      "SuggestBody": {
+        "properties": {
+          "instructions": {
+            "type": "string",
+            "maxLength": 8000,
+            "title": "Instructions",
+            "default": ""
+          },
+          "agentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SuggestBody"
       },
       "SuiteBody": {
         "properties": {

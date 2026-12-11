@@ -3334,6 +3334,20 @@ export type StandingBody = {
 };
 
 /**
+ * SuggestBody
+ */
+export type SuggestBody = {
+    /**
+     * Instructions
+     */
+    instructions?: string;
+    /**
+     * Agentid
+     */
+    agentId?: string | null;
+};
+
+/**
  * SuiteBody
  */
 export type SuiteBody = {
@@ -7702,6 +7716,35 @@ export type CreateAgentApiV1AgentsPostResponses = {
 };
 
 export type CreateAgentApiV1AgentsPostResponse = CreateAgentApiV1AgentsPostResponses[keyof CreateAgentApiV1AgentsPostResponses];
+
+export type SuggestAgentSetupApiV1AgentsSuggestSetupPostData = {
+    body: SuggestBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents:suggest-setup';
+};
+
+export type SuggestAgentSetupApiV1AgentsSuggestSetupPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SuggestAgentSetupApiV1AgentsSuggestSetupPostError = SuggestAgentSetupApiV1AgentsSuggestSetupPostErrors[keyof SuggestAgentSetupApiV1AgentsSuggestSetupPostErrors];
+
+export type SuggestAgentSetupApiV1AgentsSuggestSetupPostResponses = {
+    /**
+     * Response Suggest Agent Setup Api V1 Agents Suggest Setup Post
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type SuggestAgentSetupApiV1AgentsSuggestSetupPostResponse = SuggestAgentSetupApiV1AgentsSuggestSetupPostResponses[keyof SuggestAgentSetupApiV1AgentsSuggestSetupPostResponses];
 
 export type DraftAgentApiV1AgentsDraftFromDescriptionPostData = {
     body: DescriptionBody;

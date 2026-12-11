@@ -6633,6 +6633,31 @@
         ],
         "title": "StandingBody"
       },
+      "SuggestBody": {
+        "properties": {
+          "instructions": {
+            "type": "string",
+            "maxLength": 8000,
+            "title": "Instructions",
+            "default": ""
+          },
+          "agentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SuggestBody"
+      },
       "SuiteBody": {
         "properties": {
           "name": {
